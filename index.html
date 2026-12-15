@@ -48,7 +48,7 @@
         <label id="periodo-inicio-box" hidden>De <input type="date" id="periodo-inicio"></label>
         <label id="periodo-fim-box" hidden>Até <input type="date" id="periodo-fim"></label>
       </div>
-      <p class="vazio">O período vale pros cards de entrou, saiu e compras no crédito. Saldos, reservado e previsto são sempre de hoje. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
+      <p class="vazio">O painel inteiro volta no tempo: saldos, reservado, faturas e previsto são calculados como estavam no fim do período escolhido, a partir dos lançamentos gravados. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
         <h2>Limites dos cartões</h2>
@@ -433,7 +433,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

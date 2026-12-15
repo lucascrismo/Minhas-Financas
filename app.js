@@ -307,20 +307,62 @@ function previstoMes(mes, visao) {
   return { total, partes };
 }
 
+
+function saldoAte(conta, moeda, fim) {
+  const inicial = saldosDaConta(conta).find(s => s.moeda === moeda);
+  let s = (conta.dataSaldo && conta.dataSaldo > fim) ? 0 : (inicial ? Number(inicial.saldoInicial) || 0 : 0);
+  lancamentos().filter(l => (l.data || "") <= fim && (!conta.dataSaldo || (l.data || "") > conta.dataSaldo || conta.dataSaldo > fim)).forEach(l => {
+    const v = Number(l.valor) || 0;
+    if (l.tipo === "cambio" && l.contaId === conta.id) {
+      if (moeda === (l.moedaOrigem || "BRL")) s -= Number(l.valorOrigem) || 0;
+      if (moeda === l.moedaDestino) s += v;
+      return;
+    }
+    if ((l.moeda || "BRL") !== moeda) return;
+    if ((l.tipo === "entrada" || l.tipo === "pix_credito") && l.contaId === conta.id) s += v;
+    if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
+    if ((l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra") && l.contaId === conta.id) s -= v;
+    if (l.tipo === "transferencia" && l.contaId === conta.id) s -= v;
+    if (l.tipo === "transferencia" && l.destinoId === conta.id) s += v;
+  });
+  return s;
+}
+function devedorAte(fim, visao) {
+  const fimMes = fim.slice(0, 7);
+  let total = 0;
+  dados().cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
+    let futuras = 0, vencidas = 0;
+    lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && l.cartaoId === k.id && (l.data || "") <= fim)
+      .forEach(l => parcelasDoLancamento(l).forEach(par => {
+        if (par.mes > fimMes) futuras += par.valor; else vencidas += par.valor;
+      }));
+    const pago = lancamentos().filter(l => l.tipo === "pagamento" && l.cartaoId === k.id && (l.data || "") <= fim)
+      .reduce((s, l) => s + (Number(l.valor) || 0), 0);
+    const extra = Number(k.creditoExtra) || 0;
+    total += Math.max(0, futuras - Math.max(0, pago + extra - vencidas));
+  });
+  pixCreditos().filter(l => naVisao(l.dono, visao) && (l.data || "") <= fim).forEach(l => {
+    const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fim)
+      .reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    total += Math.max(0, (Number(l.totalPagar) || 0) - pago);
+  });
+  return total;
+}
 function periodoSelecionado() {
   const tipo = $("periodo-tipo") ? $("periodo-tipo").value : "mes";
-  if (tipo === "todos") return { rotulo: "em todo o histórico", teste: () => true };
+  if (tipo === "todos") return { rotulo: "em todo o histórico", fim: hoje(), teste: () => true };
   if (tipo === "ano") {
     const ano = String($("periodo-ano").value || hoje().slice(0, 4));
-    return { rotulo: "em " + ano, teste: d => (d || "").startsWith(ano) };
+    return { rotulo: "em " + ano, fim: ano + "-12-31", teste: d => (d || "").startsWith(ano) };
   }
   if (tipo === "intervalo") {
     const ini = $("periodo-inicio").value || "0000-01-01";
     const fim = $("periodo-fim").value || "9999-12-31";
-    return { rotulo: `de ${dataBR(ini)} a ${dataBR(fim)}`, teste: d => d >= ini && d <= fim };
+    return { rotulo: `de ${dataBR(ini)} a ${dataBR(fim)}`, fim, teste: d => d >= ini && d <= fim };
   }
   const mes = tipo === "mes-especifico" ? ($("periodo-mes").value || mesAtual()) : mesAtual();
-  return { rotulo: "em " + mesBR(mes), teste: d => (d || "").startsWith(mes) };
+  const [a, m] = mes.split("-").map(Number); const ultimo = new Date(a, m, 0).getDate();
+  return { rotulo: "em " + mesBR(mes), fim: mes + "-" + String(ultimo).padStart(2, "0"), teste: d => (d || "").startsWith(mes) };
 }
 function totaisPeriodo(periodo, visao) {
   let entrou = 0, saiu = 0, credito = 0;
@@ -353,21 +395,23 @@ function ajustarPeriodo() {
 ["periodo-tipo", "periodo-mes", "periodo-ano", "periodo-inicio", "periodo-fim"].forEach(id => { $(id).onchange = ajustarPeriodo; });
 function painel() {
   const visao = $("visao").value;
+  const periodoPainel = periodoSelecionado();
+  const fimPainel = periodoPainel.fim > hoje() ? hoje() : periodoPainel.fim;
   const contas = dados().contas, cartoes = dados().cartoes;
   const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c));
   const reservadas = contas.filter(c => naVisao(c.dono, visao) && contaReservada(c));
-  const disponivel = saldoDisponivel(visao, "BRL");
+  const disponivel = livres.reduce((s, c) => s + (moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : 0), 0);
   let html = "";
   html += `<div class="resumo"><div class="rotulo">Sobrou pra gastar (R$)</div><div class="valor ${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</div><div class="detalhe">Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado</div></div>`;
   const porMoedaReservado = {};
-  reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAtual(c, s.moeda); }));
+  reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAte(c, s.moeda, fimPainel); }));
   Object.keys(porMoedaReservado).forEach(m => {
     html += `<div class="resumo"><div class="rotulo">Reservado (${esc(m)})</div><div class="valor">${dinheiro(porMoedaReservado[m], m)}</div><div class="detalhe">${reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", ")}</div></div>`;
   });
   // outras moedas livres (alem do BRL ja mostrado)
   const moedasLivres = [...new Set(livres.flatMap(c => moedasDaConta(c)))].filter(m => m !== "BRL");
   moedasLivres.forEach(m => {
-    html += `<div class="resumo"><div class="rotulo">Disponível (${esc(m)})</div><div class="valor">${dinheiro(saldoDisponivel(visao, m), m)}</div><div class="detalhe">Contas livres</div></div>`;
+    html += `<div class="resumo"><div class="rotulo">Disponível (${esc(m)})</div><div class="valor">${dinheiro(livres.reduce((s, c) => s + (moedasDaConta(c).includes(m) ? saldoAte(c, m, fimPainel) : 0), 0), m)}</div><div class="detalhe">Contas livres</div></div>`;
   });
   const investido = contas.filter(c => naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.investido) || 0), 0);
   if (investido > 0.004) html += `<div class="resumo"><div class="rotulo">Guardado em investimento (R$)</div><div class="valor">${dinheiro(investido, "BRL")}</div><div class="detalhe">Não entra no saldo em caixa até resgatar</div></div>`;
@@ -377,14 +421,12 @@ function painel() {
   const tm = totaisPeriodo(periodo, visao);
   html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tm.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Saiu das contas ${esc(periodo.rotulo)} (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no período</div></div>`;
-  const proxMes = somarMes(mesAtual(), 1);
+  const proxMes = somarMes(fimPainel.slice(0, 7), 1);
   const previsto = previstoMes(proxMes, visao);
   const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
   html += `<div class="resumo"><div class="rotulo">Contas previstas em ${mesBR(proxMes)} (R$)</div><div class="valor">${dinheiro(previsto.total, "BRL")}</div><div class="detalhe">${previsto.partes.length ? esc(previsto.partes.join(" · ")) : "Nada previsto ainda"}</div></div>`;
   html += `<div class="resumo"><div class="rotulo">${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}</div><div class="valor ${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</div><div class="detalhe">${faltaCompletar > 0.004 ? "Previsto menos o que sobrou pra gastar hoje; o salário que entrar cobre o resto" : "O que sobrou pra gastar já cobre o previsto do mês que vem"}</div></div>`;
-  const devedor = dados().cartoes.filter(k => naVisao(k.dono, visao))
-    .reduce((s, k) => s + saldoDevedor(k), 0)
-    + pixCreditos().filter(l => naVisao(l.dono, visao)).reduce((s, l) => s + pixRestante(l), 0);
+  const devedor = devedorAte(fimPainel, visao);
   html += `<div class="resumo"><div class="rotulo">Compras no crédito ${esc(periodo.rotulo)} (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Cartões + Pix no crédito, meses seguintes</div></div>`;
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false &&
