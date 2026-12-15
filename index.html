@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <header class="topo">
@@ -49,6 +49,7 @@
         <label id="periodo-fim-box" hidden>Até <input type="date" id="periodo-fim"></label>
       </div>
       <p class="vazio">O painel inteiro volta no tempo: saldos, reservado, faturas e previsto são calculados como estavam no fim do período escolhido, a partir dos lançamentos gravados. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
+      <p><button class="btn sec" id="organizar-painel">Organizar quadrantes</button> <span class="vazio" id="organizar-ajuda" hidden>Arraste um quadrante pra posição que quiser. O olho oculta/mostra. Clique em Concluir pra salvar.</span></p>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
         <h2>Limites dos cartões</h2>
@@ -162,7 +163,7 @@
       <input id="dc-data" type="date">
     </label>
   </div>
-  <p class="vazio">Saldos da conta, um por moeda (ex.: Nomad com real, dólar e euro na mesma conta):</p>
+  <p class="vazio" id="dc-saldos-ajuda">Saldos da conta, um por moeda (ex.: Nomad com real, dólar e euro na mesma conta):</p>
   <div id="dc-saldos"></div>
   <button class="btn sec" id="dc-add-moeda" type="button">+ Adicionar outra moeda</button>
   <div class="grade2" id="dc-sodexo-box" hidden>
@@ -170,17 +171,17 @@
     <label>Saldo alimentação (R$) <input id="dc-sodexo-alimentacao" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label>
   </div>
   <p class="vazio" id="dc-sodexo-ajuda" hidden>Conta de vale (Sodexo): informe os dois saldos separados. No painel eles aparecem em card próprio, fora do “sobrou pra gastar”, e cada gasto no vale abate do bolso escolhido.</p>
-  <label>Guardado em investimento (R$, não disponível pra gastar)
+  <label id="dc-investido-box">Guardado em investimento (R$, não disponível pra gastar)
     <input id="dc-investido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
-  <p class="vazio">O investimento aparece separado no painel e não entra no saldo em caixa. Quando resgatar, lance uma receita na conta e baixe esse valor aqui.</p>
+  <p class="vazio" id="dc-investido-ajuda">O investimento aparece separado no painel e não entra no saldo em caixa. Quando resgatar, lance uma receita na conta e baixe esse valor aqui.</p>
   <label>De quem é
     <select id="dc-dono">
       
     </select>
   </label>
-  <label class="check"><input type="checkbox" id="dc-reservado"> Saldo reservado (não entra no disponível pra gastar)</label>
-  <label>Reservado para <input id="dc-reservado-para" placeholder="Ex.: viagem, emergência…"></label>
+  <label class="check" id="dc-reservado-box"><input type="checkbox" id="dc-reservado"> Saldo reservado (não entra no disponível pra gastar)</label>
+  <label id="dc-reservado-para-box">Reservado para <input id="dc-reservado-para" placeholder="Ex.: viagem, emergência…"></label>
   <label>Observação
     <input id="dc-obs" placeholder="Ex.: conta do salário, vale-alimentação…">
   </label>
@@ -455,7 +456,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=33"></script>
-<script type="module" src="firebase.js?v=15"></script>
+<script src="app.js?v=35"></script>
+<script type="module" src="firebase.js?v=34&x=15"></script>
 </body>
 </html>

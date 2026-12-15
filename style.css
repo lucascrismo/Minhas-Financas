@@ -74,3 +74,8 @@ label.check input[type="checkbox"]{width:22px;height:22px;flex:0 0 auto;margin:0
 .coluna-cartao .item{padding:9px 2px}
 .faturas-cartao{max-height:430px;overflow:auto}
 .faturas-cartao .nome{font-size:.95rem}
+
+.resumo{position:relative}
+body.organizando .resumo{cursor:grab;outline:2px dashed var(--verde);outline-offset:-2px}
+body.organizando .resumo.oculto-card{opacity:.35}
+.resumo .olho{position:absolute;top:6px;right:6px;border:0;background:transparent;font-size:1rem;cursor:pointer}

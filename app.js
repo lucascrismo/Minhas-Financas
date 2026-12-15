@@ -467,6 +467,7 @@ function painel() {
     $("dpr-resumo").textContent = `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual." : ""}`;
     $("dlg-previsto").showModal();
   };
+  aplicarOrdemPainel();
   graficoCartoes(visao, fimPainel);
 }
 
@@ -648,6 +649,9 @@ function ajustarContaVale() {
   const vale = $("dc-tipo").value === "beneficio";
   $("dc-sodexo-box").hidden = !vale;
   $("dc-sodexo-ajuda").hidden = !vale;
+  // Vale so tem os dois bolsos: some saldo por moeda, investimento e reservado
+  ["dc-saldos-ajuda", "dc-saldos", "dc-add-moeda", "dc-investido-box", "dc-investido-ajuda", "dc-reservado-box", "dc-reservado-para-box"]
+    .forEach(id => { const e = $(id); if (e) e.hidden = vale; });
 }
 $("dc-tipo").onchange = ajustarContaVale;
 $("novo-cartao").onclick = () => abrirCartao(null);
@@ -1413,3 +1417,66 @@ $("dcb-salvar").onclick = () => {
 };
 
 $("dpr-fechar").onclick = () => $("dlg-previsto").close();
+
+// ---- Organizar quadrantes do painel (arrastar + ocultar, salvo no Firebase) ----
+let organizandoPainel = false;
+function idCard(rotulo) {
+  return rotulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/em [a-z]{3}\/\d{4}/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+}
+function aplicarOrdemPainel() {
+  const caixa = $("resumo-cards");
+  if (!caixa.children) return;
+  const cards = [...caixa.children];
+  cards.forEach(c => {
+    const r = c.querySelector(".rotulo");
+    c.dataset.card = idCard(r ? r.textContent : "card");
+  });
+  const cfg = dados().painel || {};
+  const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
+  cards.sort((a, b) => {
+    const ia = ordem.indexOf(a.dataset.card), ib = ordem.indexOf(b.dataset.card);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+  }).forEach(c => caixa.appendChild(c));
+  cards.forEach(c => {
+    const oculto = ocultos.includes(c.dataset.card);
+    c.classList.toggle("oculto-card", oculto);
+    c.hidden = oculto && !organizandoPainel;
+    if (organizandoPainel && !c.querySelector(".olho")) {
+      const b = document.createElement("button");
+      b.className = "olho"; b.textContent = oculto ? "🙈" : "👁";
+      b.title = oculto ? "Mostrar quadrante" : "Ocultar quadrante";
+      b.onclick = ev => { ev.stopPropagation(); alternarOcultoCard(c.dataset.card); };
+      c.appendChild(b);
+    }
+    c.draggable = organizandoPainel;
+    c.ondragstart = ev => ev.dataTransfer.setData("text/plain", c.dataset.card);
+    c.ondragover = ev => { if (organizandoPainel) ev.preventDefault(); };
+    c.ondrop = ev => {
+      ev.preventDefault();
+      const origem = caixa.querySelector(`[data-card="${ev.dataTransfer.getData("text/plain")}"]`);
+      if (origem && origem !== c) { caixa.insertBefore(origem, c); salvarOrdemPainel(); }
+    };
+  });
+}
+function salvarOrdemPainel() {
+  dados().painel = dados().painel || {};
+  dados().painel.ordem = [...$("resumo-cards").children].map(c => c.dataset.card);
+  window.fb.salvarDados();
+}
+function alternarOcultoCard(id) {
+  dados().painel = dados().painel || {};
+  const ocultos = new Set(dados().painel.ocultos || []);
+  ocultos.has(id) ? ocultos.delete(id) : ocultos.add(id);
+  dados().painel.ocultos = [...ocultos];
+  window.fb.salvarDados();
+  painel();
+}
+$("organizar-painel").onclick = () => {
+  organizandoPainel = !organizandoPainel;
+  document.body.classList.toggle("organizando", organizandoPainel);
+  $("organizar-painel").textContent = organizandoPainel ? "Concluir organização" : "Organizar quadrantes";
+  $("organizar-ajuda").hidden = !organizandoPainel;
+  if (!organizandoPainel) salvarOrdemPainel();
+  painel();
+};

@@ -109,7 +109,8 @@ async function abrirEspaco(user) {
       lancamentos: Array.isArray(d.lancamentos) ? d.lancamentos : [],
       compromissos: Array.isArray(d.compromissos) ? d.compromissos : [],
       transporte: d.transporte && typeof d.transporte === "object" ? d.transporte : { saldoInicial: 0 },
-      perfis: d.perfis && typeof d.perfis === "object" ? d.perfis : {}
+      perfis: d.perfis && typeof d.perfis === "object" ? d.perfis : {},
+      painel: d.painel && typeof d.painel === "object" ? d.painel : {}
     };
     window.fb.estado = "ok";
     status("Salvo ✓");
@@ -140,6 +141,7 @@ function salvarDados() {
         compromissos: window.fb.dados.compromissos,
         transporte: window.fb.dados.transporte || { saldoInicial: 0 },
         perfis: window.fb.dados.perfis || {},
+        painel: window.fb.dados.painel || {},
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
