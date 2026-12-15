@@ -548,11 +548,19 @@ $("dc-salvar").onclick = () => {
     saldoInicial: Number(l.querySelector(".dc-saldo-valor").value) || 0
   })).filter((s, i, a) => a.findIndex(x => x.moeda === s.moeda) === i);
   if (!saldos.length) saldos.push({ moeda: "BRL", saldoInicial: 0 });
+  // Vale (Sodexo): o saldo total e a soma dos dois bolsos, sem preencher somado
+  const refeicao = Number($("dc-sodexo-refeicao").value) || 0;
+  const alimentacao = Number($("dc-sodexo-alimentacao").value) || 0;
+  if ($("dc-tipo").value === "beneficio") {
+    saldos.length = 0;
+    saldos.push({ moeda: "BRL", saldoInicial: Math.round((refeicao + alimentacao) * 100) / 100 });
+  }
   const conta = {
     id: contaEditando || uid(), nome,
     tipo: $("dc-tipo").value, moeda: saldos[0].moeda, saldos,
     saldoInicial: saldos[0].saldoInicial,
     investido: Number($("dc-investido").value) || 0,
+    sodexoRefeicao: refeicao, sodexoAlimentacao: alimentacao,
     dataSaldo: $("dc-data").value || hoje(),
     reservado: $("dc-reservado").checked, reservadoPara: $("dc-reservado").checked ? $("dc-reservado-para").value.trim() : "",
     dono: $("dc-dono").value, obs: $("dc-obs").value.trim()
