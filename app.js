@@ -513,7 +513,7 @@ function listaCompromissos() {
     .sort((a, b) => (ordem[a.tipo] - ordem[b.tipo]) || (Number(a.dia) || 99) - (Number(b.dia) || 99))
     .map(c => {
       const onde = c.onde === "cartao" ? "cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
-        : c.onde === "embutido" ? "embutido em outra fatura"
+        : c.onde === "embutido" ? "embutido em " + (c.embutidoEm || "outra fatura")
         : "conta " + ((contaPorId(c.contaId) || {}).nome || "");
       return `
     <div class="item">
@@ -540,7 +540,7 @@ function registrarCompromisso(id) {
     dados().lancamentos.push({
       id: uid(), tipo: "detalhe", data: hoje(), descricao: c.nome, valor: Number(c.valor) || 0,
       categoria: "Assinaturas", contaId: "", dono: c.dono || "Lucas", compromissoId: c.id,
-      obs: c.obs || "embutido em outra fatura"
+      obs: c.obs || ("embutido em " + (c.embutidoEm || "outra fatura"))
     });
     c.ultimoPagamento = hoje();
     window.fb.salvarDados(); redesenhar(); return;
@@ -563,44 +563,46 @@ function registrarCompromisso(id) {
 }
 let compEditando = null;
 function ajustarFormularioComp() {
-  $("dc-total-box").hidden = $("dc-tipo").value !== "divida";
-  $("dc-conta-box").hidden = $("dc-onde").value !== "conta";
-  $("dc-cartao-box").hidden = $("dc-onde").value !== "cartao";
+  $("dcomp-total-box").hidden = $("dcomp-tipo").value !== "divida";
+  $("dcomp-conta-box").hidden = $("dcomp-onde").value !== "conta";
+  $("dcomp-cartao-box").hidden = $("dcomp-onde").value !== "cartao";
+  $("dcomp-embutido-box").hidden = $("dcomp-onde").value !== "embutido";
 }
-$("dc-tipo").onchange = ajustarFormularioComp;
-$("dc-onde").onchange = ajustarFormularioComp;
+$("dcomp-tipo").onchange = ajustarFormularioComp;
+$("dcomp-onde").onchange = ajustarFormularioComp;
 function abrirCompromisso(id) {
   compEditando = id || null;
   const c = compromissos().find(x => x.id === id) || {};
-  $("dc-titulo").textContent = id ? "Editar" : "Novo boleto, dívida ou assinatura";
-  $("dc-tipo").value = c.tipo || "boleto";
-  $("dc-nome").value = c.nome || "";
-  $("dc-valor").value = c.valor ?? "";
-  $("dc-dia").value = c.dia ?? "";
-  $("dc-onde").value = c.onde || "conta";
-  $("dc-conta").innerHTML = dados().contas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
-  $("dc-cartao").innerHTML = dados().cartoes.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
-  if (c.contaId) $("dc-conta").value = c.contaId;
-  if (c.cartaoId) $("dc-cartao").value = c.cartaoId;
-  $("dc-total").value = c.totalDevido ?? "";
-  $("dc-dono").value = c.dono || "Lucas";
-  $("dc-obs").value = c.obs || "";
+  $("dcomp-titulo").textContent = id ? "Editar" : "Novo boleto, dívida ou assinatura";
+  $("dcomp-tipo").value = c.tipo || "boleto";
+  $("dcomp-nome").value = c.nome || "";
+  $("dcomp-valor").value = c.valor ?? "";
+  $("dcomp-dia").value = c.dia ?? "";
+  $("dcomp-onde").value = c.onde || "conta";
+  $("dcomp-conta").innerHTML = dados().contas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
+  $("dcomp-cartao").innerHTML = dados().cartoes.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
+  if (c.contaId) $("dcomp-conta").value = c.contaId;
+  if (c.cartaoId) $("dcomp-cartao").value = c.cartaoId;
+  $("dcomp-total").value = c.totalDevido ?? "";
+  $("dcomp-dono").value = c.dono || "Lucas";
+  $("dcomp-embutido-em").value = c.embutidoEm || "";
+  $("dcomp-obs").value = c.obs || "";
   ajustarFormularioComp();
-  $("dc-excluir").hidden = !id;
+  $("dcomp-excluir").hidden = !id;
   $("dlg-compromisso").showModal();
 }
 $("novo-compromisso").onclick = () => abrirCompromisso(null);
-$("dc-cancelar").onclick = () => $("dlg-compromisso").close();
-$("dc-salvar").onclick = () => {
-  const nome = $("dc-nome").value.trim();
+$("dcomp-cancelar").onclick = () => $("dlg-compromisso").close();
+$("dcomp-salvar").onclick = () => {
+  const nome = $("dcomp-nome").value.trim();
   if (!nome) { alert("Dê um nome."); return; }
   const anterior = compromissos().find(x => x.id === compEditando) || {};
   const c = {
-    ...anterior, id: compEditando || uid(), tipo: $("dc-tipo").value, nome,
-    valor: Number($("dc-valor").value) || 0, dia: Number($("dc-dia").value) || "",
-    onde: $("dc-onde").value, contaId: $("dc-conta").value || "", cartaoId: $("dc-cartao").value || "",
-    totalDevido: Number($("dc-total").value) || 0, dono: $("dc-dono").value,
-    obs: $("dc-obs").value.trim(), ativo: true
+    ...anterior, id: compEditando || uid(), tipo: $("dcomp-tipo").value, nome,
+    valor: Number($("dcomp-valor").value) || 0, dia: Number($("dcomp-dia").value) || "",
+    onde: $("dcomp-onde").value, contaId: $("dcomp-conta").value || "", cartaoId: $("dcomp-cartao").value || "",
+    totalDevido: Number($("dcomp-total").value) || 0, dono: $("dcomp-dono").value,
+    embutidoEm: $("dcomp-embutido-em").value.trim(), obs: $("dcomp-obs").value.trim(), ativo: true
   };
   if (!Array.isArray(dados().compromissos)) dados().compromissos = [];
   const i = dados().compromissos.findIndex(x => x.id === c.id);
@@ -609,7 +611,7 @@ $("dc-salvar").onclick = () => {
   $("dlg-compromisso").close();
   redesenhar();
 };
-$("dc-excluir").onclick = () => {
+$("dcomp-excluir").onclick = () => {
   const c = compromissos().find(x => x.id === compEditando);
   if (!c || !confirm("Excluir " + c.nome + "? Os lançamentos já feitos continuam.")) return;
   dados().compromissos = compromissos().filter(x => x.id !== c.id);

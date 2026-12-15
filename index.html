@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="topo">
@@ -263,47 +263,48 @@
 </dialog>
 
 <dialog id="dlg-compromisso">
-  <h2 id="dc-titulo">Compromisso</h2>
+  <h2 id="dcomp-titulo">Compromisso</h2>
   <div class="grade2">
     <label>Tipo
-      <select id="dc-tipo">
+      <select id="dcomp-tipo">
         <option value="boleto">Boleto / conta</option>
         <option value="divida">Dívida / acordo</option>
         <option value="assinatura">Assinatura / streaming</option>
       </select>
     </label>
-    <label>Nome <input id="dc-nome" placeholder="Ex.: Luz, Serasa, Netflix…"></label>
+    <label>Nome <input id="dcomp-nome" placeholder="Ex.: Luz, Serasa, Netflix…"></label>
   </div>
   <div class="grade2">
-    <label>Valor mensal / da parcela <input id="dc-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
-    <label>Dia de vencimento / cobrança <input id="dc-dia" type="number" min="1" max="31" step="1"></label>
+    <label>Valor mensal / da parcela <input id="dcomp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Dia de vencimento / cobrança <input id="dcomp-dia" type="number" min="1" max="31" step="1"></label>
   </div>
   <div class="grade2">
     <label>Onde cobra
-      <select id="dc-onde">
+      <select id="dcomp-onde">
         <option value="conta">Conta (débito/Pix/boleto)</option>
         <option value="cartao">Cartão de crédito</option>
         <option value="embutido">Embutido em outra fatura (ex.: Netflix na Vivo)</option>
       </select>
     </label>
-    <label id="dc-conta-box">Conta <select id="dc-conta"></select></label>
-    <label id="dc-cartao-box" hidden>Cartão <select id="dc-cartao"></select></label>
+    <label id="dcomp-conta-box">Conta <select id="dcomp-conta"></select></label>
+    <label id="dcomp-cartao-box" hidden>Cartão <select id="dcomp-cartao"></select></label>
+    <label id="dcomp-embutido-box" hidden>Embutido em qual conta/fatura <input id="dcomp-embutido-em" placeholder="Ex.: conta de telefone da Vivo"></label>
   </div>
   <div class="grade2">
-    <label id="dc-total-box" hidden>Total ainda devido <input id="dc-total" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label id="dcomp-total-box" hidden>Total ainda devido <input id="dcomp-total" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label>De quem é
-      <select id="dc-dono"><option value="Lucas">Lucas</option><option value="Emily">Emily</option><option value="Casal">Casal</option></select>
+      <select id="dcomp-dono"><option value="Lucas">Lucas</option><option value="Emily">Emily</option><option value="Casal">Casal</option></select>
     </label>
   </div>
-  <label>Observação <input id="dc-obs" placeholder="Ex.: vem na fatura da Vivo"></label>
+  <label>Observação <input id="dcomp-obs" placeholder="Ex.: vem na fatura da Vivo"></label>
   <div class="acoes">
-    <button class="btn" id="dc-salvar">Salvar</button>
-    <button class="btn sec" id="dc-cancelar">Cancelar</button>
-    <button class="btn perigo" id="dc-excluir">Excluir</button>
+    <button class="btn" id="dcomp-salvar">Salvar</button>
+    <button class="btn sec" id="dcomp-cancelar">Cancelar</button>
+    <button class="btn perigo" id="dcomp-excluir">Excluir</button>
   </div>
 </dialog>
 
-<script src="app.js?v=5"></script>
-<script type="module" src="firebase.js?v=5"></script>
+<script src="app.js?v=7"></script>
+<script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>
