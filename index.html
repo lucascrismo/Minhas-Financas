@@ -46,6 +46,7 @@
       <div class="card">
         <div class="linha-titulo">
           <h2>Contas e instituições</h2>
+          <button class="btn sec" id="novo-cambio">⇄ Converter moeda</button>
           <button class="btn" id="nova-conta">+ Nova conta</button>
         </div>
         <div id="lista-contas"></div>
@@ -166,6 +167,26 @@
   </div>
 </dialog>
 
+
+<dialog id="dlg-cambio">
+  <h2>Converter moeda</h2>
+  <p class="vazio">Compra de moeda dentro da mesma conta (ex.: real vira dólar na Nomad): o total em real, já com a taxa, abate do saldo em real e o valor comprado entra no saldo da moeda.</p>
+  <label>Conta <select id="dcb-conta"></select></label>
+  <div class="grade2">
+    <label>Comprar (moeda que entra) <select id="dcb-moeda"></select></label>
+    <label>Valor que entra <input id="dcb-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 100,00"></label>
+  </div>
+  <div class="grade2">
+    <label>Câmbio no momento (R$ por unidade) <input id="dcb-cambio" type="number" step="0.0001" min="0" inputmode="decimal" placeholder="Ex.: 5,70"></label>
+    <label>Taxa (%) <input id="dcb-taxa" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 1,5"></label>
+  </div>
+  <label>Data <input id="dcb-data" type="date"></label>
+  <p class="vazio" id="dcb-total"></p>
+  <div class="acoes">
+    <button class="btn" id="dcb-salvar">Converter</button>
+    <button class="btn sec" id="dcb-cancelar">Cancelar</button>
+  </div>
+</dialog>
 <dialog id="dlg-cartao">
   <h2 id="dk-titulo">Cartão</h2>
   <label>Nome do cartão
@@ -367,7 +388,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

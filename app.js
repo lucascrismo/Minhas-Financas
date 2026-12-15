@@ -82,6 +82,11 @@ function saldoAtual(conta, moeda) {
   const inicial = saldosDaConta(conta).find(s => s.moeda === m);
   let s = inicial ? Number(inicial.saldoInicial) || 0 : 0;
   lancamentos().forEach(l => {
+    if (l.tipo === "cambio" && l.contaId === conta.id) {
+      if (m === (l.moedaOrigem || "BRL")) s -= Number(l.valorOrigem) || 0;
+      if (m === l.moedaDestino) s += Number(l.valor) || 0;
+      return;
+    }
     if ((l.moeda || "BRL") !== m) return;
     const v = Number(l.valor) || 0;
     if (l.tipo === "entrada" && l.contaId === conta.id) s += v;
@@ -182,6 +187,7 @@ function totaisDoMes(mes, visao) {
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
+    if (l.tipo === "cambio") saiu += Number(l.taxaValor) || 0;
     if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
   });
   return { entrou, saiu, sobrou: entrou - saiu };
@@ -278,6 +284,7 @@ function painel() {
 function listaContas() {
   const contas = dados().contas;
   $("nova-conta").disabled = !podeEditar();
+  $("novo-cambio").disabled = !podeEditar() || !dados().contas.some(c => moedasDaConta(c).length > 1);
   if (!contas.length) {
     $("lista-contas").innerHTML = `<p class="vazio">Nenhuma conta ainda. Comece pelas principais: Santander, Nubank, Nomad e Sodexo — e depois as outras.</p>`;
     return;
@@ -562,7 +569,7 @@ function listaLancamentos() {
     const moeda = l.moeda || (conta ? conta.moeda : "BRL");
     const sinal = l.tipo === "entrada" ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
     const classe = l.tipo === "entrada" ? "positivo" : l.tipo === "saida" ? "negativo" : "";
-    const detalhe = l.tipo === "transporte_compra"
+    const detalhe = l.tipo === "cambio" ? `conversão na ${esc(conta ? conta.nome : "?")}: saiu ${dinheiro(l.valorOrigem, l.moedaOrigem || "BRL")} (câmbio ${esc(l.cambio)} + taxa ${esc(l.taxaPct)}%) e entrou ${dinheiro(l.valor, l.moedaDestino)}` : l.tipo === "transporte_compra"
       ? `saldo Urbs ${dinheiro(l.valorSaldo, "BRL")} + taxa ${dinheiro(l.taxa, "BRL")} · ${esc(l.modalidade || "")} · saiu de ${esc(conta ? conta.nome : "?")}`
       : l.tipo === "transporte_uso" ? "uso do cartão Urbs"
       : l.tipo === "pagamento"
@@ -1000,3 +1007,55 @@ document.addEventListener("fb-estado", () => {
   $("app").hidden = e !== "ok";
   if (e === "ok") redesenhar();
 });
+
+// ---- Conversao de moeda (ex.: real -> dolar na Nomad) ----
+function totalCambio() {
+  const valor = Number($("dcb-valor").value) || 0;
+  const cambio = Number($("dcb-cambio").value) || 0;
+  const taxaPct = Number($("dcb-taxa").value) || 0;
+  const bruto = valor * cambio;
+  const taxaValor = bruto * taxaPct / 100;
+  return { valor, cambio, taxaPct, bruto, taxaValor, total: bruto + taxaValor };
+}
+function atualizarTotalCambio() {
+  const c = totalCambio();
+  const moeda = $("dcb-moeda").value || "USD";
+  $("dcb-total").textContent = c.valor > 0 && c.cambio > 0
+    ? `Entra ${dinheiro(c.valor, moeda)} e sai do saldo em real: ${dinheiro(c.bruto, "BRL")} + taxa de ${dinheiro(c.taxaValor, "BRL")} = ${dinheiro(c.total, "BRL")}.`
+    : "Informe o valor que entra, o câmbio do momento e a taxa: o total que sai do saldo em real aparece aqui.";
+}
+function abrirCambio() {
+  const contas = dados().contas.filter(c => moedasDaConta(c).length > 1);
+  $("dcb-conta").innerHTML = contas.map(c => `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(moedasDaConta(c).join("/"))})</option>`).join("");
+  const preencherMoedas = () => {
+    const conta = contaPorId($("dcb-conta").value);
+    const moedas = conta ? moedasDaConta(conta).filter(m => m !== "BRL") : [];
+    $("dcb-moeda").innerHTML = moedas.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+    atualizarTotalCambio();
+  };
+  $("dcb-conta").onchange = preencherMoedas;
+  $("dcb-data").value = hoje();
+  preencherMoedas();
+  $("dlg-cambio").showModal();
+}
+$("novo-cambio").onclick = abrirCambio;
+$("dcb-cancelar").onclick = () => $("dlg-cambio").close();
+["dcb-valor", "dcb-cambio", "dcb-taxa", "dcb-moeda"].forEach(id => { $(id).oninput = atualizarTotalCambio; $(id).onchange = atualizarTotalCambio; });
+$("dcb-salvar").onclick = () => {
+  const conta = contaPorId($("dcb-conta").value);
+  const c = totalCambio();
+  if (!conta) { alert("Cadastre uma conta multi-moedas primeiro (ex.: Nomad com real e dólar)."); return; }
+  if (!(c.valor > 0) || !(c.cambio > 0)) { alert("Informe o valor que entra e o câmbio do momento."); return; }
+  if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+  dados().lancamentos.push({
+    id: uid(), tipo: "cambio", data: $("dcb-data").value || hoje(),
+    descricao: `Conversão BRL → ${$("dcb-moeda").value} (${conta.nome})`,
+    valor: c.valor, moedaDestino: $("dcb-moeda").value,
+    moedaOrigem: "BRL", valorOrigem: Math.round(c.total * 100) / 100,
+    cambio: c.cambio, taxaPct: c.taxaPct, taxaValor: Math.round(c.taxaValor * 100) / 100,
+    contaId: conta.id, categoria: "Câmbio", dono: donoNormalizado(conta.dono)
+  });
+  window.fb.salvarDados();
+  $("dlg-cambio").close();
+  redesenhar();
+};
