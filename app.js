@@ -335,14 +335,17 @@ $("dp-salvar").onclick = () => {
 // ---- Lançamentos ----
 const CATEGORIAS = {
   saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Assinaturas", "Compras", "Educação", "Outros"],
-  entrada: ["Salário", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"]
+  entrada: ["Salário", "Pagamento", "Bônus", "PPR", "Férias / 13º", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"]
 };
 const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
 $("filtro-mes").onchange = () => listaLancamentos();
 
 function listaLancamentos() {
-  $("novo-lancamento").disabled = !podeEditar() || !dados().contas.length;
+  const semConta = !podeEditar() || !dados().contas.length;
+  $("novo-lancamento").disabled = semConta;
+  $("nova-receita").disabled = semConta;
+  $("nova-transferencia").disabled = semConta || dados().contas.length < 2;
   const mes = $("filtro-mes").value || mesAtual();
   const tm = totaisDoMes(mes);
   $("resumo-mes").textContent = dados().contas.length
@@ -398,7 +401,7 @@ function ajustarFormularioLanc() {
   $("dl-destino-box").hidden = tipo !== "transferencia";
   $("dl-forma-box").hidden = tipo !== "saida";
   $("dl-origem-box").hidden = tipo !== "entrada";
-  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : "Conta";
+  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : tipo === "entrada" ? "Entrou em qual conta" : "Saiu de qual conta";
   const credito = tipo === "saida" && $("dl-forma").value === "credito";
   $("dl-credito-box").hidden = !credito;
   $("dl-credito-ajuda").hidden = !credito;
@@ -410,11 +413,11 @@ function ajustarFormularioLanc() {
 }
 $("dl-tipo").onchange = ajustarFormularioLanc;
 $("dl-forma").onchange = ajustarFormularioLanc;
-function abrirLancamento(id) {
+function abrirLancamento(id, tipoInicial) {
   lancEditando = id || null;
   const l = lancamentos().find(x => x.id === id) || {};
-  $("dl-titulo").textContent = id ? "Editar lançamento" : "Novo lançamento";
-  $("dl-tipo").value = l.tipo || "saida";
+  $("dl-titulo").textContent = id ? "Editar lançamento" : tipoInicial === "entrada" ? "Nova receita" : tipoInicial === "transferencia" ? "Transferência entre contas" : "Novo gasto";
+  $("dl-tipo").value = l.tipo || tipoInicial || "saida";
   $("dl-data").value = l.data || hoje();
   $("dl-descricao").value = l.descricao || "";
   $("dl-valor").value = l.valor ?? "";
@@ -440,7 +443,9 @@ function abrirLancamento(id) {
   $("dl-excluir").hidden = !id;
   $("dlg-lancamento").showModal();
 }
-$("novo-lancamento").onclick = () => abrirLancamento(null);
+$("novo-lancamento").onclick = () => abrirLancamento(null, "saida");
+$("nova-receita").onclick = () => abrirLancamento(null, "entrada");
+$("nova-transferencia").onclick = () => abrirLancamento(null, "transferencia");
 $("dl-cancelar").onclick = () => $("dlg-lancamento").close();
 $("dl-salvar").onclick = () => {
   const descricao = $("dl-descricao").value.trim();

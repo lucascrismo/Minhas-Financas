@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header class="topo">
@@ -55,7 +55,9 @@
       <div class="card">
         <div class="linha-titulo">
           <h2>Lançamentos</h2>
-          <button class="btn" id="novo-lancamento">+ Novo lançamento</button>
+          <span><button class="btn" id="nova-receita">+ Nova receita</button>
+          <button class="btn" id="novo-lancamento">+ Novo gasto</button>
+          <button class="btn sec" id="nova-transferencia">⇄ Transferência</button></span>
         </div>
         <div class="filtros">
           <label>Mês <input type="month" id="filtro-mes"></label>
@@ -197,8 +199,8 @@
   <div class="grade2">
     <label>Tipo
       <select id="dl-tipo">
-        <option value="saida">Saída (gasto)</option>
-        <option value="entrada">Entrada (receita)</option>
+        <option value="saida">Gasto (saída)</option>
+        <option value="entrada">Receita (entrada)</option>
         <option value="transferencia">Transferência entre contas</option>
       </select>
     </label>
@@ -304,7 +306,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=7"></script>
-<script type="module" src="firebase.js?v=7"></script>
+<script src="app.js?v=8"></script>
+<script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>
