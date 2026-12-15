@@ -10,7 +10,7 @@
 <header class="topo">
   <div>
     <h1>💰 Minhas Finanças</h1>
-    <p class="sub">Contas, cartões e o dinheiro do casal, num lugar só.</p>
+    <p class="sub">Contas, cartões, faturas e lançamentos, num lugar só.</p>
   </div>
   <div id="conta" class="conta"></div>
 </header>
@@ -29,11 +29,12 @@
       <button data-aba="lancamentos">🧾 Lançamentos</button>
       <button data-aba="cartoes">💳 Cartões</button>
       <button data-aba="compromissos">📌 Compromissos</button>
+      <button data-aba="transporte">🚌 Transporte</button>
       <button data-aba="dados">⚙️ Dados</button>
     </nav>
 
     <section id="aba-painel">
-      <div class="filtros"><label>Visão <select id="visao"><option value="Todos">Todos (casal somado)</option><option value="Lucas">Só Lucas</option><option value="Emily">Só Emily</option><option value="Casal">Só itens do casal</option></select></label></div>
+      <div class="filtros"><label>Visão <select id="visao"><option value="Todos">Todos somados</option></select></label></div>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
         <h2>Começo</h2>
@@ -89,14 +90,30 @@
       </div>
     </section>
 
+    <section id="aba-transporte" hidden>
+      <div class="card">
+        <div class="linha-titulo">
+          <h2>Transporte — cartão Urbs</h2>
+          <span>
+            <button class="btn" id="transporte-comprar">+ Comprar saldo</button>
+            <button class="btn sec" id="transporte-usar">Registrar uso</button>
+            <button class="btn sec" id="transporte-saldo-inicial">Saldo inicial</button>
+          </span>
+        </div>
+        <div class="cards" id="transporte-resumo"></div>
+        <p class="vazio">Na compra, o valor do saldo entra no cartão Urbs e a taxa é separada: ela não vira saldo. O total pago sai da conta que você escolher.</p>
+        <div id="lista-transporte"></div>
+      </div>
+    </section>
+
     <section id="aba-dados" hidden>
       <div class="card">
         <h2>Dados e backup</h2>
         <p class="vazio">Exporte uma cópia em JSON de vez em quando e guarde onde você guarda seus arquivos importantes.</p>
         <button class="btn sec" id="exportar">Exportar backup (JSON)</button>
-        <h3>Compartilhar com a Emily</h3>
-        <p class="vazio">Convide pelo e-mail da conta Google dela. Ao entrar no site com esse e-mail, ela cai neste mesmo espaço e pode ver e lançar. O que é de cada um continua marcado como Lucas, Emily ou Casal.</p>
-        <div class="filtros"><input id="convite-email" type="email" placeholder="e-mail da Emily" style="flex:1;min-width:220px">
+        <h3>Compartilhar com outra pessoa</h3>
+        <p class="vazio">Convide pelo e-mail da conta Google da pessoa — parceiro, amigo, família, quem for. Ao entrar no site com esse e-mail, ela cai neste mesmo espaço, pode ver e lançar, e o nome dela é reconhecido automaticamente a partir da conta Google. Cada item fica marcado com o nome de quem é, ou como Compartilhado.</p>
+        <div class="filtros"><input id="convite-email" type="email" placeholder="e-mail da pessoa convidada" style="flex:1;min-width:220px">
         <button class="btn" id="convidar">Convidar</button></div>
         <div id="lista-membros"></div>
       </div>
@@ -141,9 +158,7 @@
   </div>
   <label>De quem é
     <select id="dc-dono">
-      <option value="Lucas">Lucas</option>
-      <option value="Emily">Emily</option>
-      <option value="Casal">Casal</option>
+      
     </select>
   </label>
   <label>Observação
@@ -178,9 +193,7 @@
     </label>
     <label>De quem é
       <select id="dk-dono">
-        <option value="Lucas">Lucas</option>
-        <option value="Emily">Emily</option>
-        <option value="Casal">Casal</option>
+        
       </select>
     </label>
   </div>
@@ -245,9 +258,7 @@
   <div class="grade2">
     <label>De quem é
       <select id="dl-dono">
-        <option value="Lucas">Lucas</option>
-        <option value="Emily">Emily</option>
-        <option value="Casal">Casal</option>
+        
       </select>
     </label>
     <label id="dl-origem-box" hidden>Origem do dinheiro <input id="dl-origem" placeholder="Ex.: Vivo, venda, reembolso…"></label>
@@ -305,7 +316,7 @@
   <div class="grade2">
     <label id="dcomp-total-box" hidden>Total ainda devido <input id="dcomp-total" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label>De quem é
-      <select id="dcomp-dono"><option value="Lucas">Lucas</option><option value="Emily">Emily</option><option value="Casal">Casal</option></select>
+      <select id="dcomp-dono"></select>
     </label>
   </div>
   <label>Observação <input id="dcomp-obs" placeholder="Ex.: vem na fatura da Vivo"></label>
@@ -316,7 +327,46 @@
   </div>
 </dialog>
 
-<script src="app.js?v=13"></script>
-<script type="module" src="firebase.js?v=8"></script>
+<dialog id="dlg-transporte">
+  <h2 id="dt-titulo">Comprar saldo Urbs</h2>
+  <div class="grade2">
+    <label>Data <input id="dt-data" type="date"></label>
+    <label>Modalidade
+      <select id="dt-modalidade">
+        <option>Cartão transporte</option>
+        <option>Vale-transporte</option>
+        <option>Temporal / período</option>
+        <option>Outra</option>
+      </select>
+    </label>
+  </div>
+  <div class="grade2">
+    <label>Valor do saldo que entra no cartão <input id="dt-valor-saldo" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></label>
+    <label>Taxa (não entra no saldo) <input id="dt-taxa" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></label>
+  </div>
+  <label>Pagou de qual conta <select id="dt-conta"></select></label>
+  <p class="vazio" id="dt-total"></p>
+  <label>Observação <input id="dt-obs"></label>
+  <div class="acoes">
+    <button class="btn" id="dt-salvar">Salvar compra</button>
+    <button class="btn sec" id="dt-cancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-transporte-uso">
+  <h2>Registrar uso do cartão Urbs</h2>
+  <div class="grade2">
+    <label>Data <input id="dtu-data" type="date"></label>
+    <label>Valor usado (passagens) <input id="dtu-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></label>
+  </div>
+  <label>Observação <input id="dtu-obs" placeholder="Ex.: ida e volta ao trabalho"></label>
+  <div class="acoes">
+    <button class="btn" id="dtu-salvar">Salvar uso</button>
+    <button class="btn sec" id="dtu-cancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<script src="app.js?v=15"></script>
+<script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

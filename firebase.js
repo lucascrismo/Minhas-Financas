@@ -25,7 +25,7 @@ const db = initializeFirestore(app, {
 // estado: iniciando | sem-login | carregando | ok | erro
 window.fb = {
   usuario: null, estado: "iniciando", erro: "",
-  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [] }, podeEditar: false,
+  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {} }, podeEditar: false,
   entrar: entrarGoogle, sair, salvarDados
 };
 const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
@@ -82,7 +82,7 @@ async function abrirEspaco(user) {
       atualizadoEm: serverTimestamp()
     });
     await setDoc(doc(db, "espacos", espacoRef.id, "dados", "principal"),
-      { contas: [], cartoes: [], lancamentos: [], compromissos: [], atualizadoEm: serverTimestamp() });
+      { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, atualizadoEm: serverTimestamp() });
     window.fb.espaco = { id: espacoRef.id, dono: user.uid, nome: "Minhas finanças", donoEmail: email, membrosEmails: [email], ehDono: true };
     window.fb.podeEditar = true;
   } else {
@@ -107,10 +107,18 @@ async function abrirEspaco(user) {
       contas: Array.isArray(d.contas) ? d.contas : [],
       cartoes: Array.isArray(d.cartoes) ? d.cartoes : [],
       lancamentos: Array.isArray(d.lancamentos) ? d.lancamentos : [],
-      compromissos: Array.isArray(d.compromissos) ? d.compromissos : []
+      compromissos: Array.isArray(d.compromissos) ? d.compromissos : [],
+      transporte: d.transporte && typeof d.transporte === "object" ? d.transporte : { saldoInicial: 0 },
+      perfis: d.perfis && typeof d.perfis === "object" ? d.perfis : {}
     };
     window.fb.estado = "ok";
     status("Salvo ✓");
+    const meuEmail = (user.email || "").toLowerCase();
+    const meuNome = user.displayName || meuEmail;
+    if (window.fb.podeEditar && (!window.fb.dados.perfis[meuEmail] || window.fb.dados.perfis[meuEmail].nome !== meuNome)) {
+      window.fb.dados.perfis[meuEmail] = { nome: meuNome };
+      salvarDados();
+    }
     avisar();
   }, (e) => {
     window.fb.estado = "erro";
@@ -130,6 +138,8 @@ function salvarDados() {
         cartoes: window.fb.dados.cartoes,
         lancamentos: window.fb.dados.lancamentos,
         compromissos: window.fb.dados.compromissos,
+        transporte: window.fb.dados.transporte || { saldoInicial: 0 },
+        perfis: window.fb.dados.perfis || {},
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -146,7 +156,7 @@ onAuthStateChanged(auth, async (user) => {
     if (pararEscuta) pararEscuta();
     window.fb.estado = "sem-login";
     window.fb.espaco = null;
-    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [] };
+    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {} };
     avisar();
     return;
   }
