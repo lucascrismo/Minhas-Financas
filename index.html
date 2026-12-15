@@ -78,7 +78,17 @@
           <button class="btn sec" id="novo-pix-credito">Pix no crédito</button></span>
         </div>
         <div class="filtros">
-          <label>Mês <input type="month" id="filtro-mes"></label>
+          <label>Período <select id="lanc-periodo-tipo">
+            <option value="mes" selected>Este mês</option>
+            <option value="mes-especifico">Um mês</option>
+            <option value="ano">Um ano</option>
+            <option value="intervalo">Intervalo de dias</option>
+            <option value="todos">Todo o histórico</option>
+          </select></label>
+          <label id="lanc-mes-box" hidden>Mês <input type="month" id="filtro-mes"></label>
+          <label id="lanc-ano-box" hidden>Ano <input type="number" id="lanc-ano" min="2020" max="2100" step="1"></label>
+          <label id="lanc-inicio-box" hidden>De <input type="date" id="lanc-inicio"></label>
+          <label id="lanc-fim-box" hidden>Até <input type="date" id="lanc-fim"></label>
           <span class="vazio" id="resumo-mes"></span>
         </div>
         <div id="lista-lancamentos"></div>
@@ -462,7 +472,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 <script type="module" src="firebase.js?v=34&x=15"></script>
 </body>
 </html>

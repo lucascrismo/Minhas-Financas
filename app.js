@@ -770,7 +770,22 @@ const CATEGORIAS = {
 };
 const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", saque: "Saque", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
-$("filtro-mes").onchange = () => listaLancamentos();
+function periodoLancamentos() {
+  const tipo = $("lanc-periodo-tipo").value;
+  $("lanc-mes-box").hidden = tipo !== "mes-especifico";
+  $("lanc-ano-box").hidden = tipo !== "ano";
+  $("lanc-inicio-box").hidden = tipo !== "intervalo";
+  $("lanc-fim-box").hidden = tipo !== "intervalo";
+  if (!$("lanc-ano").value) $("lanc-ano").value = hoje().slice(0, 4);
+  if (!$("lanc-inicio").value) $("lanc-inicio").value = mesAtual() + "-01";
+  if (!$("lanc-fim").value) $("lanc-fim").value = hoje();
+  if (tipo === "mes") return { inicio: mesAtual() + "-01", fim: "9999-12-31", rotulo: "em " + mesBR(mesAtual()) };
+  if (tipo === "mes-especifico") { const m = $("filtro-mes").value || mesAtual(); return { inicio: m + "-01", fim: m + "-31", rotulo: "em " + mesBR(m) }; }
+  if (tipo === "ano") { const a = $("lanc-ano").value || hoje().slice(0, 4); return { inicio: a + "-01-01", fim: a + "-12-31", rotulo: "em " + a }; }
+  if (tipo === "intervalo") return { inicio: $("lanc-inicio").value || "0000-01-01", fim: $("lanc-fim").value || "9999-12-31", rotulo: "no intervalo" };
+  return { inicio: "0000-01-01", fim: "9999-12-31", rotulo: "em todo o histórico" };
+}
+["lanc-periodo-tipo", "filtro-mes", "lanc-ano", "lanc-inicio", "lanc-fim"].forEach(id => { $(id).onchange = () => listaLancamentos(); });
 
 function listaLancamentos() {
   const semConta = !podeEditar() || !dados().contas.length;
@@ -778,14 +793,15 @@ function listaLancamentos() {
   $("nova-receita").disabled = semConta;
   $("nova-transferencia").disabled = semConta || dados().contas.length < 2;
   $("novo-pix-credito").disabled = semConta;
-  const mes = $("filtro-mes").value || mesAtual();
-  const tm = totaisDoMes(mes);
+  const periodoL = periodoLancamentos();
+  const tm = totaisPeriodo({ rotulo: periodoL.rotulo, fim: periodoL.fim > hoje() ? hoje() : periodoL.fim, teste: d => d >= periodoL.inicio && d <= periodoL.fim }, "Todos");
   $("resumo-mes").textContent = dados().contas.length
     ? `Entrou ${dinheiro(tm.entrou, "BRL")} · Saiu das contas ${dinheiro(tm.saiu, "BRL")} · Sobrou ${dinheiro(tm.sobrou, "BRL")} · No crédito ${dinheiro(tm.credito, "BRL")} (vai pras faturas futuras)`
     : "Cadastre uma conta primeiro para lançar.";
   const lista = lancamentos()
-    .filter(l => (l.data || "").startsWith(mes))
-    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0));
+    .map((l, i) => ({ ...l, _idx: i }))
+    .filter(l => (l.data || "") >= periodoL.inicio && (l.data || "") <= periodoL.fim)
+    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0) || b._idx - a._idx);
   if (!lista.length) {
     $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês. Lance entradas com a origem do dinheiro e gastos no débito/Pix: o saldo da conta se mexe sozinho.</p>`;
     return;
@@ -817,7 +833,7 @@ function listaLancamentos() {
     <div class="lanc-linha"><div class="item">
       <div>
         <span class="nome">${esc(l.descricao)}</span><span class="chip">${esc(nomeDoDono(l.dono))}</span>
-        <small>${dataBR(l.data)} · ${detalhe}${l.obs ? " · " + esc(l.obs) : ""}</small>
+        <small>${dataBR(l.data)}${l.criadoEm ? " às " + new Date(l.criadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""} · ${detalhe}${l.obs ? " · " + esc(l.obs) : ""}</small>
       </div>
       <div class="direita">
         <span class="saldo ${classe}">${sinal} ${dinheiro(l.valor, moeda)}</span>
