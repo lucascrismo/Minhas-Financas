@@ -4,11 +4,13 @@
 }
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef4f1;color:var(--texto)}
-.topo{background:linear-gradient(135deg,#0f1f1a,#177a5b);color:#fff;padding:22px 18px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
-.topo h1{margin:0;font-size:1.6rem}
-.sub{margin:4px 0 0;opacity:.85}
+.topo{background:linear-gradient(90deg,rgba(15,31,26,.94) 0%,rgba(15,31,26,.82) 42%,rgba(23,122,91,.35) 72%,rgba(23,122,91,.08) 100%),url("capa.jpg") center right/cover no-repeat #0f1f1a;color:#fff;padding:26px 20px 22px;min-height:178px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+.topo h1{margin:0;font-size:1.7rem;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.sub{margin:5px 0 0;opacity:.92;text-shadow:0 1px 6px rgba(0,0,0,.45)}
 .conta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.92rem}
-.conta .sync{opacity:.85}
+.conta span{background:rgba(15,31,26,.55);padding:6px 11px;border-radius:999px}
+.conta span:empty{display:none}
+.conta .sync{opacity:.95}
 .w{max-width:920px;margin:0 auto;padding:16px 14px 48px}
 .card{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 1px 3px rgba(15,31,26,.06)}
 .card h2{margin:0 0 10px;font-size:1.12rem}
@@ -24,7 +26,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 .abas button{background:#fff;border:1px solid var(--borda);border-radius:999px;padding:9px 16px;font-size:.98rem;cursor:pointer}
 .abas button.ativa{background:var(--verde);color:#fff;border-color:var(--verde)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:14px}
-.resumo{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:16px}
+.resumo{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:16px;min-width:0;overflow-wrap:break-word}
 .resumo .rotulo{color:var(--suave);font-size:.9rem}
 .resumo .valor{font-size:1.55rem;font-weight:700;margin-top:4px}
 .resumo .detalhe{color:var(--suave);font-size:.88rem;margin-top:4px}
