@@ -231,13 +231,14 @@ function disponivelExibido(k) {
   if (k.limiteDisponivel != null) return Math.max(0, limiteDisponivelAtual(k));
   return Math.max(0, (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k));
 }
-function graficoCartoes(visao) {
+function graficoCartoes(visao, fim) {
   const cartoes = dados().cartoes.filter(k => naVisao(k.dono, visao));
   if (!cartoes.length) {
     $("grafico-cartoes").innerHTML = `<p class="vazio">Nenhum cartão cadastrado ainda.</p>`;
     return;
   }
-  $("grafico-cartoes").innerHTML = cartoes.map(k => {
+  const aviso = fim && fim < hoje() ? `<p class="vazio">Limites pelo cadastro de hoje; o restante do painel está como no fim do período escolhido.</p>` : "";
+  $("grafico-cartoes").innerHTML = aviso + cartoes.map(k => {
     const limite = Number(k.limite) || 0;
     const adiantamento = adiantamentoTotal(k);
     const totalComAdiantamento = limite + adiantamento;
@@ -449,7 +450,7 @@ function painel() {
     naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.totalDevido) || 0), 0);
   html += `<div class="resumo"><div class="rotulo">Dívidas / acordos (R$)</div><div class="valor negativo">${dinheiro(dividas, "BRL")}</div><div class="detalhe">Total ainda devido</div></div>`;
   $("resumo-cards").innerHTML = html;
-  graficoCartoes(visao);
+  graficoCartoes(visao, fimPainel);
 }
 
 // ---- Contas ----
@@ -871,7 +872,13 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-obs").value = l.obs || "";
   ajustarFormularioLanc();
   atualizarMoedasLanc(l.moeda);
-  if (l.categoria) $("dl-categoria").value = l.categoria;
+  if (l.categoria) {
+    // Categoria antiga fora da lista atual nao pode sumir ao editar.
+    if (![...$("dl-categoria").options].some(o => o.value === l.categoria)) {
+      $("dl-categoria").innerHTML += `<option>${esc(l.categoria)}</option>`;
+    }
+    $("dl-categoria").value = l.categoria;
+  }
   $("dl-excluir").hidden = !id;
   $("dlg-lancamento").showModal();
 }
