@@ -593,7 +593,7 @@ function listaCartoes() {
         ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : ""}</div>
       </div>`).join("");
     return `
-    <div class="item">
+    <div class="coluna-cartao"><div class="item">
       <div>
         <span class="nome">${esc(k.nome)}</span><span class="chip">${esc(nomeDoDono(k.dono))}</span>
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
@@ -602,7 +602,7 @@ function listaCartoes() {
         <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite total " + dinheiro(k.limite, "BRL") : ""}${textoDisponivel(k)}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
         <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
-    </div>${linhas}`;
+    </div><div class="faturas-cartao">${linhas || `<p class="vazio">Sem faturas futuras.</p>`}</div></div>`;
   }).join("");
   document.querySelectorAll("[data-cartao]").forEach(b => b.onclick = () => abrirCartao(b.dataset.cartao));
   document.querySelectorAll("[data-pagar]").forEach(b => b.onclick = () => {
@@ -776,7 +776,7 @@ function listaLancamentos() {
       ? `${esc(conta ? conta.nome : "?")} → ${esc(destino ? destino.nome : "?")}`
       : `${esc(l.categoria || "")} · ${esc(conta ? conta.nome : "?")}${l.tipo === "saida" && l.forma ? " · " + esc(FORMAS[l.forma] || l.forma) : ""}${l.tipo === "entrada" && l.origem ? " · origem: " + esc(l.origem) : ""}`;
     return `
-    <div class="item">
+    <div class="coluna-cartao"><div class="item">
       <div>
         <span class="nome">${esc(l.descricao)}</span><span class="chip">${esc(nomeDoDono(l.dono))}</span>
         <small>${dataBR(l.data)} · ${detalhe}${l.obs ? " · " + esc(l.obs) : ""}</small>
@@ -1080,7 +1080,7 @@ function listaCompromissos() {
         : c.onde === "embutido" ? "embutido em " + (c.embutidoEm || "outra fatura")
         : "conta " + ((contaPorId(c.contaId) || {}).nome || "");
       return `
-    <div class="item">
+    <div class="coluna-cartao"><div class="item">
       <div>
         <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(TIPOS_COMP[c.tipo] || c.tipo)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
         <small>${c.dia ? "dia " + esc(c.dia) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>

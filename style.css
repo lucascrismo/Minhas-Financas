@@ -68,3 +68,9 @@ label.check input[type="checkbox"]{width:22px;height:22px;flex:0 0 auto;margin:0
 
 .resumo.clicavel{cursor:pointer}
 .resumo.clicavel:hover{border-color:var(--verde)}
+
+#lista-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;align-items:start}
+.coluna-cartao{border:1px solid var(--borda);border-radius:14px;padding:6px 14px 10px;background:#fbfdfb}
+.coluna-cartao .item{padding:9px 2px}
+.faturas-cartao{max-height:430px;overflow:auto}
+.faturas-cartao .nome{font-size:.95rem}
