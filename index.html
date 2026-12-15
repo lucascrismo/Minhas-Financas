@@ -59,7 +59,8 @@
           <h2>Lançamentos</h2>
           <span><button class="btn" id="nova-receita">+ Nova receita</button>
           <button class="btn" id="novo-lancamento">+ Novo gasto</button>
-          <button class="btn sec" id="nova-transferencia">⇄ Transferência</button></span>
+          <button class="btn sec" id="nova-transferencia">⇄ Transferência</button>
+          <button class="btn sec" id="novo-pix-credito">Pix no crédito</button></span>
         </div>
         <div class="filtros">
           <label>Mês <input type="month" id="filtro-mes"></label>
@@ -88,6 +89,8 @@
         </div>
         <p class="vazio" id="resumo-assinaturas"></p>
         <div id="lista-compromissos"></div>
+        <h3>Pix no crédito (parcelado)</h3>
+        <div id="lista-pix-credito"></div>
       </div>
     </section>
 
@@ -157,6 +160,8 @@
       
     </select>
   </label>
+  <label><input type="checkbox" id="dc-reservado"> Saldo reservado (não entra no disponível pra gastar)</label>
+  <label>Reservado para <input id="dc-reservado-para" placeholder="Ex.: viagem, emergência…"></label>
   <label>Observação
     <input id="dc-obs" placeholder="Ex.: conta do salário, vale-alimentação…">
   </label>
@@ -185,6 +190,29 @@
   <div class="acoes">
     <button class="btn" id="dcb-salvar">Converter</button>
     <button class="btn sec" id="dcb-cancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-pix-credito">
+  <h2>Pix no crédito parcelado</h2>
+  <p class="vazio">Ex.: ShopeePay. O valor recebido entra como saldo positivo na conta escolhida; a dívida a prazo (geralmente com juros) fica separada, parcelada nos meses seguintes.</p>
+  <label>Descrição <input id="dpx-descricao" placeholder="Ex.: Pix ShopeePay"></label>
+  <div class="grade2">
+    <label>Entrou em qual conta <select id="dpx-conta"></select></label>
+    <label>Data <input id="dpx-data" type="date"></label>
+  </div>
+  <div class="grade2">
+    <label>Saldo que entra na conta (R$) <input id="dpx-recebido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 500,00"></label>
+    <label>Total que vou pagar, com juros (R$) <input id="dpx-total" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 560,00"></label>
+  </div>
+  <div class="grade2">
+    <label>Parcelas <input id="dpx-parcelas" type="number" min="1" max="60" step="1" value="1"></label>
+    <label>Primeira parcela em <input id="dpx-inicio" type="month"></label>
+  </div>
+  <p class="vazio" id="dpx-resumo"></p>
+  <div class="acoes">
+    <button class="btn" id="dpx-salvar">Lançar</button>
+    <button class="btn sec" id="dpx-cancelar">Cancelar</button>
   </div>
 </dialog>
 <dialog id="dlg-cartao">
@@ -388,7 +416,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

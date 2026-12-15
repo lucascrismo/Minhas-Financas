@@ -90,6 +90,8 @@ function saldoAtual(conta, moeda) {
     if ((l.moeda || "BRL") !== m) return;
     const v = Number(l.valor) || 0;
     if (l.tipo === "entrada" && l.contaId === conta.id) s += v;
+    if (l.tipo === "pix_credito" && l.contaId === conta.id) s += v;
+    if (l.tipo === "pagamento_pix" && l.contaId === conta.id) s -= v;
     if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
     if (l.tipo === "pagamento" && l.contaId === conta.id) s -= v;
     if (l.tipo === "transporte_compra" && l.contaId === conta.id) s -= v;
@@ -190,7 +192,7 @@ function totaisDoMes(mes, visao) {
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
-    if (l.tipo === "pagamento") saiu += Number(l.valor) || 0;
+    if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
     if (l.tipo === "cambio") saiu += Number(l.taxaValor) || 0;
     if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
@@ -249,21 +251,57 @@ function graficoCartoes(visao) {
     </div>`;
   }).join("");
 }
+
+const contaReservada = c => !!c.reservado;
+function saldoDisponivel(visao, moeda = "BRL") {
+  return dados().contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c))
+    .reduce((s, c) => s + (moedasDaConta(c).includes(moeda) ? saldoAtual(c, moeda) : 0), 0);
+}
+function pixCreditos() { return lancamentos().filter(l => l.tipo === "pix_credito"); }
+function pixRestante(l) {
+  const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id)
+    .reduce((s, x) => s + (Number(x.valor) || 0), 0);
+  return Math.max(0, (Number(l.totalPagar) || 0) - pago);
+}
+function pixParcelaNoMes(l, mes) {
+  const n = Math.max(1, Number(l.parcelas) || 1);
+  for (let i = 0; i < n; i++) if (somarMes(l.faturaInicio || mesAtual(), i) === mes)
+    return Math.min(Number(l.valorParcela) || 0, pixRestante(l));
+  return 0;
+}
+function previstoMes(mes, visao) {
+  let total = 0; const partes = [];
+  dados().cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
+    faturasDoCartao(k).filter(f => f.mes === mes && f.falta > 0.004).forEach(f => {
+      total += f.falta; partes.push(`fatura ${k.nome} ${dinheiro(f.falta, "BRL")}`);
+    });
+  });
+  compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido")
+    .forEach(c => { total += Number(c.valor) || 0; partes.push(`${c.nome} ${dinheiro(c.valor, "BRL")}`); });
+  pixCreditos().filter(l => naVisao(l.dono, visao)).forEach(l => {
+    const v = pixParcelaNoMes(l, mes);
+    if (v > 0.004) { total += v; partes.push(`Pix no crédito ${dinheiro(v, "BRL")}`); }
+  });
+  return { total, partes };
+}
 function painel() {
   const visao = $("visao").value;
   const contas = dados().contas, cartoes = dados().cartoes;
-  const porMoeda = {};
-  contas.filter(c => naVisao(c.dono, visao)).forEach(c => saldosDaConta(c).forEach(s => { porMoeda[s.moeda] = (porMoeda[s.moeda] || 0) + saldoAtual(c, s.moeda); }));
-  const moedas = Object.keys(porMoeda);
+  const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c));
+  const reservadas = contas.filter(c => naVisao(c.dono, visao) && contaReservada(c));
+  const disponivel = saldoDisponivel(visao, "BRL");
   let html = "";
-  if (!moedas.length) {
-    html += `<div class="resumo"><div class="rotulo">Saldo em caixa</div><div class="valor">R$ 0,00</div><div class="detalhe">Nenhuma conta cadastrada ainda</div></div>`;
-  } else {
-    moedas.forEach(m => {
-      const n = contas.filter(c => moedasDaConta(c).includes(m)).length;
-      html += `<div class="resumo"><div class="rotulo">Saldo em caixa (${esc(m)})</div><div class="valor">${dinheiro(porMoeda[m], m)}</div><div class="detalhe">${n} ${n === 1 ? "conta" : "contas"} · saldo atual</div></div>`;
-    });
-  }
+  html += `<div class="resumo"><div class="rotulo">Sobrou pra gastar (R$)</div><div class="valor ${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</div><div class="detalhe">Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado</div></div>`;
+  const porMoedaReservado = {};
+  reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAtual(c, s.moeda); }));
+  Object.keys(porMoedaReservado).forEach(m => {
+    html += `<div class="resumo"><div class="rotulo">Reservado (${esc(m)})</div><div class="valor">${dinheiro(porMoedaReservado[m], m)}</div><div class="detalhe">${reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", ")}</div></div>`;
+  });
+  // outras moedas livres (alem do BRL ja mostrado)
+  const moedasLivres = [...new Set(livres.flatMap(c => moedasDaConta(c)))].filter(m => m !== "BRL");
+  moedasLivres.forEach(m => {
+    html += `<div class="resumo"><div class="rotulo">Disponível (${esc(m)})</div><div class="valor">${dinheiro(saldoDisponivel(visao, m), m)}</div><div class="detalhe">Contas livres</div></div>`;
+  });
   const investido = contas.filter(c => naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.investido) || 0), 0);
   if (investido > 0.004) html += `<div class="resumo"><div class="rotulo">Guardado em investimento (R$)</div><div class="valor">${dinheiro(investido, "BRL")}</div><div class="detalhe">Não entra no saldo em caixa até resgatar</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Contas</div><div class="valor">${contas.length}</div><div class="detalhe">${contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas"}</div></div>`;
@@ -271,11 +309,16 @@ function painel() {
   const tm = totaisDoMes(mesAtual(), visao);
   html += `<div class="resumo"><div class="rotulo">Entrou no mês (R$)</div><div class="valor positivo">${dinheiro(tm.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Saiu das contas no mês (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no mês</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Sobrou no mês (R$)</div><div class="valor ${tm.sobrou < 0 ? "negativo" : "positivo"}">${dinheiro(tm.sobrou, "BRL")}</div><div class="detalhe">Entrou menos o que saiu das contas</div></div>`;
+  const proxMes = somarMes(mesAtual(), 1);
+  const previsto = previstoMes(proxMes, visao);
+  const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
+  html += `<div class="resumo"><div class="rotulo">Contas previstas em ${mesBR(proxMes)} (R$)</div><div class="valor">${dinheiro(previsto.total, "BRL")}</div><div class="detalhe">${previsto.partes.length ? esc(previsto.partes.join(" · ")) : "Nada previsto ainda"}</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}</div><div class="valor ${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</div><div class="detalhe">${faltaCompletar > 0.004 ? "Previsto menos o que sobrou pra gastar hoje; o salário que entrar cobre o resto" : "O que sobrou pra gastar já cobre o previsto do mês que vem"}</div></div>`;
   const devedor = dados().cartoes.filter(k => naVisao(k.dono, visao))
-    .reduce((s, k) => s + saldoDevedor(k), 0);
+    .reduce((s, k) => s + saldoDevedor(k), 0)
+    + pixCreditos().filter(l => naVisao(l.dono, visao)).reduce((s, l) => s + pixRestante(l), 0);
   html += `<div class="resumo"><div class="rotulo">Compras no crédito no mês (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Saldo devedor dos cartões</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Cartões + Pix no crédito, meses seguintes</div></div>`;
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false &&
     naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.valor) || 0), 0);
   html += `<div class="resumo"><div class="rotulo">Assinaturas por mês (R$)</div><div class="valor">${dinheiro(assin, "BRL")}</div><div class="detalhe">Streaming e assinaturas ativas</div></div>`;
@@ -298,7 +341,7 @@ function listaContas() {
   $("lista-contas").innerHTML = contas.map(c => `
     <div class="item">
       <div>
-        <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
+        <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>${c.reservado ? `<span class="chip">reservado${c.reservadoPara ? " · " + esc(c.reservadoPara) : ""}</span>` : ""}
         <small>${esc(TIPOS[c.tipo] || c.tipo)} · saldo de ${dataBR(c.dataSaldo)}${c.obs ? " · " + esc(c.obs) : ""}</small>
       </div>
       <div class="direita">
@@ -344,6 +387,8 @@ function abrirConta(id) {
   $("dc-investido").value = c.investido ?? "";
   $("dc-data").value = c.dataSaldo || hoje();
   preencherDonos(); $("dc-dono").value = donoNormalizado(c.dono);
+  $("dc-reservado").checked = !!c.reservado;
+  $("dc-reservado-para").value = c.reservadoPara || "";
   $("dc-obs").value = c.obs || "";
   $("dc-excluir").hidden = !id;
   $("dlg-conta").showModal();
@@ -364,6 +409,7 @@ $("dc-salvar").onclick = () => {
     saldoInicial: saldos[0].saldoInicial,
     investido: Number($("dc-investido").value) || 0,
     dataSaldo: $("dc-data").value || hoje(),
+    reservado: $("dc-reservado").checked, reservadoPara: $("dc-reservado").checked ? $("dc-reservado-para").value.trim() : "",
     dono: $("dc-dono").value, obs: $("dc-obs").value.trim()
   };
   const i = dados().contas.findIndex(x => x.id === conta.id);
@@ -557,6 +603,7 @@ function listaLancamentos() {
   $("novo-lancamento").disabled = semConta;
   $("nova-receita").disabled = semConta;
   $("nova-transferencia").disabled = semConta || dados().contas.length < 2;
+  $("novo-pix-credito").disabled = semConta;
   const mes = $("filtro-mes").value || mesAtual();
   const tm = totaisDoMes(mes);
   $("resumo-mes").textContent = dados().contas.length
@@ -747,12 +794,90 @@ $("dl-excluir").onclick = () => {
 
 // ---- Boletos, dívidas e assinaturas ----
 const TIPOS_COMP = { boleto: "Boleto / conta", divida: "Dívida / acordo", assinatura: "Assinatura" };
+
+function listaPixCredito() {
+  const lista = pixCreditos();
+  if (!lista.length) {
+    $("lista-pix-credito").innerHTML = `<p class="vazio">Nenhum Pix no crédito lançado. Use o botão na aba Lançamentos quando parcelar um Pix (ex.: ShopeePay).</p>`;
+    return;
+  }
+  $("lista-pix-credito").innerHTML = lista.map(l => {
+    const restante = pixRestante(l);
+    const prox = pixParcelaNoMes(l, somarMes(mesAtual(), 1));
+    return `<div class="item">
+      <div>
+        <span class="nome">${esc(l.descricao)}</span><span class="chip">${esc(nomeDoDono(l.dono))}</span>
+        <small>entrou ${dinheiro(l.valor, "BRL")} na conta ${esc((contaPorId(l.contaId) || {}).nome || "?")} · total a pagar ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x de ${dinheiro(l.valorParcela, "BRL")} a partir de ${mesBR(l.faturaInicio)}${prox > 0.004 ? " · mês que vem " + dinheiro(prox, "BRL") : ""}</small>
+      </div>
+      <div class="direita">
+        <span class="saldo">${restante > 0.004 ? dinheiro(restante, "BRL") : "quitado ✓"}</span><small>ainda deve</small>
+        ${restante > 0.004 ? `<button class="editar" data-pix-pagar="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Pagar parcela</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-pix-pagar]").forEach(b => b.onclick = () => pagarParcelaPix(b.dataset.pixPagar));
+}
+function pagarParcelaPix(id) {
+  const l = pixCreditos().find(x => x.id === id);
+  if (!l) return;
+  const sugestao = Math.min(Number(l.valorParcela) || 0, pixRestante(l));
+  const texto = prompt(`Pagar parcela do Pix no crédito "${l.descricao}".\nValor pago (sai da conta ${((contaPorId(l.contaId) || {}).nome || "")}):`, sugestao.toFixed(2).replace(".", ","));
+  if (texto == null) return;
+  const valor = Number(String(texto).replace(/\./g, "").replace(",", "."));
+  if (!(valor > 0)) { alert("Informe um valor maior que zero."); return; }
+  dados().lancamentos.push({
+    id: uid(), tipo: "pagamento_pix", pixId: l.id, data: hoje(),
+    descricao: "Parcela Pix no crédito — " + l.descricao, valor,
+    contaId: l.contaId, moeda: "BRL", categoria: "Pix no crédito", dono: donoNormalizado(l.dono)
+  });
+  window.fb.salvarDados();
+  redesenhar();
+}
+function atualizarResumoPix() {
+  const recebido = Number($("dpx-recebido").value) || 0;
+  const total = Number($("dpx-total").value) || 0;
+  const n = Math.max(1, Number($("dpx-parcelas").value) || 1);
+  $("dpx-resumo").textContent = recebido > 0 && total > 0
+    ? `Entra ${dinheiro(recebido, "BRL")} na conta e você paga ${dinheiro(total, "BRL")} em ${n}x de ${dinheiro(total / n, "BRL")}${total > recebido ? " (juros de " + dinheiro(total - recebido, "BRL") + ")" : ""}.`
+    : "Informe quanto entra na conta e o total que você vai pagar (com juros): a parcela aparece aqui.";
+}
+$("novo-pix-credito").onclick = () => {
+  $("dpx-conta").innerHTML = dados().contas.filter(c => !contaReservada(c))
+    .map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("");
+  $("dpx-data").value = hoje();
+  $("dpx-inicio").value = somarMes(mesAtual(), 1);
+  atualizarResumoPix();
+  $("dlg-pix-credito").showModal();
+};
+$("dpx-cancelar").onclick = () => $("dlg-pix-credito").close();
+["dpx-recebido", "dpx-total", "dpx-parcelas"].forEach(id => { $(id).oninput = atualizarResumoPix; });
+$("dpx-salvar").onclick = () => {
+  const recebido = Number($("dpx-recebido").value) || 0;
+  const total = Number($("dpx-total").value) || 0;
+  const n = Math.max(1, Number($("dpx-parcelas").value) || 1);
+  if (!$("dpx-conta").value) { alert("Cadastre uma conta livre primeiro (ex.: Santander ou Nubank)."); return; }
+  if (!(recebido > 0) || !(total > 0)) { alert("Informe o saldo que entra e o total que você vai pagar."); return; }
+  if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+  dados().lancamentos.push({
+    id: uid(), tipo: "pix_credito", data: $("dpx-data").value || hoje(),
+    descricao: $("dpx-descricao").value.trim() || "Pix no crédito",
+    valor: recebido, totalPagar: total, parcelas: n,
+    valorParcela: Math.round(total / n * 100) / 100,
+    faturaInicio: $("dpx-inicio").value || somarMes(mesAtual(), 1),
+    contaId: $("dpx-conta").value, moeda: "BRL", categoria: "Pix no crédito",
+    dono: donoNormalizado((contaPorId($("dpx-conta").value) || {}).dono)
+  });
+  window.fb.salvarDados();
+  $("dlg-pix-credito").close();
+  redesenhar();
+};
 function listaCompromissos() {
   $("novo-compromisso").disabled = !podeEditar();
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false);
   $("resumo-assinaturas").textContent = assin.length
     ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura).`
     : "Cadastre boletos, dívidas/acordos e assinaturas. Assinatura embutida em outra fatura entra só no detalhe, sem contar duas vezes.";
+  listaPixCredito();
   if (!compromissos().length) {
     $("lista-compromissos").innerHTML = `<p class="vazio">Nada aqui ainda. Exemplos: luz, telefone, acordo do Serasa, Netflix na fatura da Vivo.</p>`;
     return;
