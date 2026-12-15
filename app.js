@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 
 const MOEDAS = { BRL: "R$", USD: "US$", EUR: "€" };
 const TIPOS = {
@@ -75,10 +75,23 @@ function faturasDoCartao(cartao) {
       mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
       mapa[l.faturaMes].pago += Number(l.valor) || 0;
     });
-  return Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes))
-    .map(f => ({ ...f, falta: Math.max(0, f.total - f.pago) }));
+  let extra = Number(cartao.creditoExtra) || 0;
+  // Pagamento a maior numa fatura vira crédito extra pras seguintes
+  const ordenadas = Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes));
+  ordenadas.forEach(f => { if (f.pago > f.total) { extra += f.pago - f.total; f.pago = f.total; } });
+  return ordenadas.map(f => {
+    const bruto = Math.max(0, f.total - f.pago);
+    const abatido = Math.min(extra, bruto);
+    extra -= abatido;
+    return { ...f, abatido, falta: bruto - abatido, extraRestante: extra };
+  });
 }
 const saldoDevedor = cartao => faturasDoCartao(cartao).reduce((s, f) => s + f.falta, 0);
+function creditoExtraRestante(cartao) {
+  const faturas = faturasDoCartao(cartao);
+  if (faturas.length) return faturas[faturas.length - 1].extraRestante || 0;
+  return Number(cartao.creditoExtra) || 0;
+}
 
 function totaisDoMes(mes, visao) {
   let entrou = 0, saiu = 0;
@@ -227,7 +240,7 @@ function listaCartoes() {
     const linhas = faturas.map(f => `
       <div class="item">
         <div><span class="nome">Fatura de ${mesBR(f.mes)}</span>
-        <small>vence dia ${esc(k.vencimento)} · total ${dinheiro(f.total, "BRL")}${f.pago ? " · já pago " + dinheiro(f.pago, "BRL") : ""}</small></div>
+        <small>vence dia ${esc(k.vencimento)} · total ${dinheiro(f.total, "BRL")}${f.pago ? " · já pago " + dinheiro(f.pago, "BRL") : ""}${f.abatido ? " · abatido do crédito extra " + dinheiro(f.abatido, "BRL") : ""}</small></div>
         <div class="direita"><span class="saldo ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
         ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : ""}</div>
       </div>`).join("");
@@ -238,7 +251,7 @@ function listaCartoes() {
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
       </div>
       <div class="direita">
-        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite " + dinheiro(k.limite, "BRL") : ""}</small>
+        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro((Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k), "BRL") : ""}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
         <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
     </div>${linhas}`;
@@ -262,6 +275,7 @@ function abrirCartao(id) {
   $("dk-fechamento").value = k.fechamento ?? "";
   $("dk-vencimento").value = k.vencimento ?? "";
   $("dk-limite").value = k.limite ?? "";
+  $("dk-extra").value = k.creditoExtra ?? "";
   $("dk-dono").value = k.dono || "Lucas";
   $("dk-obs").value = k.obs || "";
   $("dk-excluir").hidden = !id;
@@ -279,7 +293,7 @@ $("dk-salvar").onclick = () => {
   const cartao = {
     id: cartaoEditando || uid(), nome,
     contaId: $("dk-conta").value, fechamento, vencimento,
-    limite: Number($("dk-limite").value) || 0,
+    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0,
     dono: $("dk-dono").value, obs: $("dk-obs").value.trim()
   };
   const i = dados().cartoes.findIndex(x => x.id === cartao.id);
@@ -335,7 +349,9 @@ $("dp-salvar").onclick = () => {
 // ---- Lançamentos ----
 const CATEGORIAS = {
   saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Assinaturas", "Compras", "Educação", "Outros"],
-  entrada: ["Salário", "Pagamento", "Bônus", "PPR", "Férias / 13º", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"]
+  entrada: ["Salário", "Pagamento", "Bônus", "PPR", "Férias / 13º", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"],
+  pagamento: ["Pagamento de fatura"],
+  detalhe: ["Assinaturas"]
 };
 const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
@@ -401,7 +417,8 @@ function ajustarFormularioLanc() {
   $("dl-destino-box").hidden = tipo !== "transferencia";
   $("dl-forma-box").hidden = tipo !== "saida";
   $("dl-origem-box").hidden = tipo !== "entrada";
-  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : tipo === "entrada" ? "Entrou em qual conta" : "Saiu de qual conta";
+  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : tipo === "entrada" ? "Entrou em qual conta" : tipo === "detalhe" ? "Conta (não se aplica)" : "Saiu de qual conta";
+  $("dl-conta").disabled = tipo === "detalhe";
   const credito = tipo === "saida" && $("dl-forma").value === "credito";
   $("dl-credito-box").hidden = !credito;
   $("dl-credito-ajuda").hidden = !credito;
@@ -446,7 +463,7 @@ function abrirLancamento(id, tipoInicial) {
 $("novo-lancamento").onclick = () => abrirLancamento(null, "saida");
 $("nova-receita").onclick = () => abrirLancamento(null, "entrada");
 $("nova-transferencia").onclick = () => abrirLancamento(null, "transferencia");
-$("dl-cancelar").onclick = () => $("dlg-lancamento").close();
+$("dl-cancelar").onclick = () => { lancCompromissoId = ""; $("dlg-lancamento").close(); };
 $("dl-salvar").onclick = () => {
   const descricao = $("dl-descricao").value.trim();
   const valor = Number($("dl-valor").value);
@@ -464,10 +481,11 @@ $("dl-salvar").onclick = () => {
     id: lancEditando || uid(), tipo,
     data: $("dl-data").value || hoje(), descricao, valor,
     categoria: tipo === "transferencia" ? "" : $("dl-categoria").value,
-    contaId: $("dl-conta").value,
+    contaId: tipo === "detalhe" ? "" : $("dl-conta").value,
     destinoId: tipo === "transferencia" ? $("dl-destino").value : "",
     forma: tipo === "saida" ? $("dl-forma").value : "",
-    cartaoId: tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
+    cartaoId: tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
+    faturaMes: tipo === "pagamento" ? (anterior.faturaMes || "") : "",
     parcelas: tipo === "saida" && $("dl-forma").value === "credito" ? Math.max(1, Number($("dl-parcelas").value) || 1) : 1,
     valorParcela: tipo === "saida" && $("dl-forma").value === "credito"
       ? (Number($("dl-valor-parcela").value) || valor / Math.max(1, Number($("dl-parcelas").value) || 1)) : 0,
@@ -485,6 +503,11 @@ $("dl-salvar").onclick = () => {
       if (comp.tipo === "divida") comp.totalDevido = Math.max(0, (Number(comp.totalDevido) || 0) - valor);
       comp.ultimoPagamento = lanc.data;
     }
+  } else if (lanc.compromissoId && lancEditando && anterior.compromissoId === lanc.compromissoId) {
+    const comp = compromissos().find(c => c.id === lanc.compromissoId);
+    if (comp && comp.tipo === "divida") {
+      comp.totalDevido = Math.max(0, (Number(comp.totalDevido) || 0) + (Number(anterior.valor) || 0) - valor);
+    }
   }
   lancCompromissoId = "";
   window.fb.salvarDados();
@@ -494,6 +517,10 @@ $("dl-salvar").onclick = () => {
 $("dl-excluir").onclick = () => {
   const l = lancamentos().find(x => x.id === lancEditando);
   if (!l || !confirm("Excluir o lançamento " + l.descricao + "?")) return;
+  if (l.compromissoId) {
+    const comp = compromissos().find(c => c.id === l.compromissoId);
+    if (comp && comp.tipo === "divida") comp.totalDevido = (Number(comp.totalDevido) || 0) + (Number(l.valor) || 0);
+  }
   dados().lancamentos = lancamentos().filter(x => x.id !== l.id);
   window.fb.salvarDados();
   $("dlg-lancamento").close();

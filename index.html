@@ -184,6 +184,10 @@
       </select>
     </label>
   </div>
+  <label>Crédito extra / saldo positivo (pagamento antecipado)
+    <input id="dk-extra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+  </label>
+  <p class="vazio">Se você pagou a fatura adiantado e o cartão ficou com saldo positivo, informe aqui: o crédito extra abate as próximas faturas, da mais antiga pra mais nova, e aumenta o limite disponível.</p>
   <label>Observação
     <input id="dk-obs" placeholder="Ex.: cartão principal, adicional…">
   </label>
@@ -202,6 +206,8 @@
         <option value="saida">Gasto (saída)</option>
         <option value="entrada">Receita (entrada)</option>
         <option value="transferencia">Transferência entre contas</option>
+        <option value="pagamento" disabled>Pagamento de fatura</option>
+        <option value="detalhe" disabled>Detalhe (já dentro de outra fatura)</option>
       </select>
     </label>
     <label>Data <input id="dl-data" type="date"></label>
@@ -306,7 +312,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=10"></script>
 <script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>
