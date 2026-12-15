@@ -277,7 +277,7 @@ function previstoMes(mes, visao) {
     });
   });
   compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido")
-    .forEach(c => { total += Number(c.valor) || 0; partes.push(`${c.nome} ${dinheiro(c.valor, "BRL")}`); });
+    .forEach(c => { const v = Number(c.valor) || 0; if (v > 0.004) { total += v; partes.push(`${c.nome} ${dinheiro(v, "BRL")}`); } });
   pixCreditos().filter(l => naVisao(l.dono, visao)).forEach(l => {
     const v = pixParcelaNoMes(l, mes);
     if (v > 0.004) { total += v; partes.push(`Pix no crédito ${dinheiro(v, "BRL")}`); }
