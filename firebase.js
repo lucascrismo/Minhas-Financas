@@ -1,0 +1,151 @@
+// Firebase: login com Google e dados na nuvem (Firestore).
+// Esta configuração NÃO é segredo (identifica o projeto). Quem protege os dados
+// são o login e as regras do Firestore.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, setDoc, addDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC3ypjE1YwROo4PUZ-jR5j2xSjvARz4Vks",
+  authDomain: "financas-lucas-ae49b.firebaseapp.com",
+  projectId: "financas-lucas-ae49b",
+  storageBucket: "financas-lucas-ae49b.firebasestorage.app",
+  messagingSenderId: "1093901994160",
+  appId: "1:1093901994160:web:e7d9302cd8301b90945375"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+// Banco com cache no aparelho (funciona offline e sincroniza quando a internet volta)
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
+
+// Estado exposto ao app.js
+// estado: iniciando | sem-login | carregando | ok | erro
+window.fb = {
+  usuario: null, estado: "iniciando", erro: "",
+  espaco: null, dados: { contas: [], cartoes: [] }, podeEditar: false,
+  entrar: entrarGoogle, sair, salvarDados
+};
+const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
+
+const caixa = document.getElementById("conta");
+function desenharConta(user) {
+  caixa.textContent = "";
+  const sync = document.createElement("span");
+  sync.className = "sync"; sync.id = "sync";
+  caixa.append(sync);
+  if (user) {
+    const nome = document.createElement("span");
+    nome.textContent = "Olá, " + (user.displayName || user.email);
+    const sairBtn = document.createElement("button");
+    sairBtn.className = "btn sec"; sairBtn.textContent = "Sair";
+    sairBtn.onclick = sair;
+    caixa.append(nome, sairBtn);
+  }
+}
+function status(txt) {
+  const el = document.getElementById("sync");
+  if (el) el.textContent = txt;
+}
+window.addEventListener("offline", () => status("Sem internet: salvo no aparelho"));
+window.addEventListener("online", () => status("Reconectado ✓"));
+
+async function entrarGoogle() {
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (e) {
+    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
+      alert("Não foi possível entrar. Código do erro: " + e.code);
+    }
+  }
+}
+async function sair() { await signOut(auth); }
+
+let pararEscuta = null;
+let timerSalvar = null;
+
+async function abrirEspaco(user) {
+  const email = (user.email || "").toLowerCase();
+  const q = query(collection(db, "espacos"), where("membrosEmails", "array-contains", email));
+  const snap = await getDocs(q);
+  let espacoRef;
+  if (snap.empty) {
+    // Primeiro acesso: cria o espaço de finanças desta pessoa
+    espacoRef = await addDoc(collection(db, "espacos"), {
+      nome: "Minhas finanças",
+      dono: user.uid,
+      donoEmail: email,
+      membrosEmails: [email],
+      criadoEm: serverTimestamp(),
+      atualizadoEm: serverTimestamp()
+    });
+    await setDoc(doc(db, "espacos", espacoRef.id, "dados", "principal"),
+      { contas: [], cartoes: [], atualizadoEm: serverTimestamp() });
+    window.fb.espaco = { id: espacoRef.id, dono: user.uid, nome: "Minhas finanças" };
+    window.fb.podeEditar = true;
+  } else {
+    const d = snap.docs[0];
+    const dadosEspaco = d.data();
+    espacoRef = d.ref;
+    window.fb.espaco = { id: d.id, dono: dadosEspaco.dono, nome: dadosEspaco.nome || "Minhas finanças" };
+    window.fb.podeEditar = dadosEspaco.dono === user.uid;
+    // Membro convidado: a permissão fina (ver/editar) entra na etapa do casal.
+  }
+  if (pararEscuta) pararEscuta();
+  pararEscuta = onSnapshot(doc(db, "espacos", espacoRef.id, "dados", "principal"), (s) => {
+    const d = s.exists() ? s.data() : {};
+    window.fb.dados = {
+      contas: Array.isArray(d.contas) ? d.contas : [],
+      cartoes: Array.isArray(d.cartoes) ? d.cartoes : []
+    };
+    window.fb.estado = "ok";
+    status("Salvo ✓");
+    avisar();
+  }, (e) => {
+    window.fb.estado = "erro";
+    window.fb.erro = e.code || e.message;
+    avisar();
+  });
+}
+
+function salvarDados() {
+  if (!window.fb.espaco || !window.fb.podeEditar) return;
+  status("Salvando…");
+  clearTimeout(timerSalvar);
+  timerSalvar = setTimeout(async () => {
+    try {
+      await setDoc(doc(db, "espacos", window.fb.espaco.id, "dados", "principal"), {
+        contas: window.fb.dados.contas,
+        cartoes: window.fb.dados.cartoes,
+        atualizadoEm: serverTimestamp()
+      });
+      status("Salvo ✓");
+    } catch (e) {
+      status("Erro ao salvar: " + (e.code || e.message));
+    }
+  }, 500);
+}
+
+onAuthStateChanged(auth, async (user) => {
+  window.fb.usuario = user;
+  desenharConta(user);
+  if (!user) {
+    if (pararEscuta) pararEscuta();
+    window.fb.estado = "sem-login";
+    window.fb.espaco = null;
+    window.fb.dados = { contas: [], cartoes: [] };
+    avisar();
+    return;
+  }
+  window.fb.estado = "carregando";
+  avisar();
+  try {
+    await abrirEspaco(user);
+  } catch (e) {
+    window.fb.estado = "erro";
+    window.fb.erro = e.code || e.message;
+    avisar();
+  }
+});
