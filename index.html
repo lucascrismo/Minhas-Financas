@@ -140,22 +140,17 @@
         <option value="outro">Outro</option>
       </select>
     </label>
-    <label>Moeda
-      <select id="dc-moeda">
-        <option value="BRL">Real (R$)</option>
-        <option value="USD">Dólar (US$)</option>
-        <option value="EUR">Euro (€)</option>
-      </select>
-    </label>
-  </div>
-  <div class="grade2">
-    <label>Saldo inicial
-      <input id="dc-saldo" type="number" step="0.01" inputmode="decimal" placeholder="0,00">
-    </label>
     <label>Data desse saldo
       <input id="dc-data" type="date">
     </label>
   </div>
+  <p class="vazio">Saldos da conta, um por moeda (ex.: Nomad com real, dólar e euro na mesma conta):</p>
+  <div id="dc-saldos"></div>
+  <button class="btn sec" id="dc-add-moeda" type="button">+ Adicionar outra moeda</button>
+  <label>Guardado em investimento (R$, não disponível pra gastar)
+    <input id="dc-investido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+  </label>
+  <p class="vazio">O investimento aparece separado no painel e não entra no saldo em caixa. Quando resgatar, lance uma receita na conta e baixe esse valor aqui.</p>
   <label>De quem é
     <select id="dc-dono">
       
@@ -241,6 +236,7 @@
   </div>
   <div class="grade2">
     <label><span id="dl-conta-rotulo">Conta</span> <select id="dl-conta"></select></label>
+    <label id="dl-moeda-box">Moeda <select id="dl-moeda"></select></label>
     <label id="dl-destino-box" hidden>Conta de destino <select id="dl-destino"></select></label>
     <label id="dl-forma-box">Forma de pagamento
       <select id="dl-forma">
@@ -371,7 +367,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

@@ -72,9 +72,17 @@ const naVisao = (dono, visao) => !visao || visao === "Todos" || donoNormalizado(
 
 const lancamentos = () => dados().lancamentos || [];
 const contaPorId = id => dados().contas.find(c => c.id === id);
-function saldoAtual(conta) {
-  let s = Number(conta.saldoInicial) || 0;
+function saldosDaConta(conta) {
+  if (Array.isArray(conta.saldos) && conta.saldos.length) return conta.saldos;
+  return [{ moeda: conta.moeda || "BRL", saldoInicial: Number(conta.saldoInicial) || 0 }];
+}
+const moedasDaConta = conta => saldosDaConta(conta).map(s => s.moeda);
+function saldoAtual(conta, moeda) {
+  const m = moeda || (conta.moeda || moedasDaConta(conta)[0] || "BRL");
+  const inicial = saldosDaConta(conta).find(s => s.moeda === m);
+  let s = inicial ? Number(inicial.saldoInicial) || 0 : 0;
   lancamentos().forEach(l => {
+    if ((l.moeda || "BRL") !== m) return;
     const v = Number(l.valor) || 0;
     if (l.tipo === "entrada" && l.contaId === conta.id) s += v;
     if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
@@ -170,7 +178,7 @@ function totaisDoMes(mes, visao) {
   lancamentos().filter(l => (l.data || "").startsWith(mes)).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
-    if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (!conta || conta.moeda !== "BRL")) return;
+    if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
@@ -234,17 +242,19 @@ function painel() {
   const visao = $("visao").value;
   const contas = dados().contas, cartoes = dados().cartoes;
   const porMoeda = {};
-  contas.filter(c => naVisao(c.dono, visao)).forEach(c => { porMoeda[c.moeda] = (porMoeda[c.moeda] || 0) + saldoAtual(c); });
+  contas.filter(c => naVisao(c.dono, visao)).forEach(c => saldosDaConta(c).forEach(s => { porMoeda[s.moeda] = (porMoeda[s.moeda] || 0) + saldoAtual(c, s.moeda); }));
   const moedas = Object.keys(porMoeda);
   let html = "";
   if (!moedas.length) {
     html += `<div class="resumo"><div class="rotulo">Saldo em caixa</div><div class="valor">R$ 0,00</div><div class="detalhe">Nenhuma conta cadastrada ainda</div></div>`;
   } else {
     moedas.forEach(m => {
-      const n = contas.filter(c => c.moeda === m).length;
+      const n = contas.filter(c => moedasDaConta(c).includes(m)).length;
       html += `<div class="resumo"><div class="rotulo">Saldo em caixa (${esc(m)})</div><div class="valor">${dinheiro(porMoeda[m], m)}</div><div class="detalhe">${n} ${n === 1 ? "conta" : "contas"} · saldo atual</div></div>`;
     });
   }
+  const investido = contas.filter(c => naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.investido) || 0), 0);
+  if (investido > 0.004) html += `<div class="resumo"><div class="rotulo">Guardado em investimento (R$)</div><div class="valor">${dinheiro(investido, "BRL")}</div><div class="detalhe">Não entra no saldo em caixa até resgatar</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Contas</div><div class="valor">${contas.length}</div><div class="detalhe">${contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas"}</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
   const tm = totaisDoMes(mesAtual(), visao);
@@ -279,13 +289,37 @@ function listaContas() {
         <small>${esc(TIPOS[c.tipo] || c.tipo)} · saldo de ${dataBR(c.dataSaldo)}${c.obs ? " · " + esc(c.obs) : ""}</small>
       </div>
       <div class="direita">
-        <span class="saldo">${dinheiro(saldoAtual(c), c.moeda)}</span><small>atual · inicial ${dinheiro(c.saldoInicial, c.moeda)}</small>
+        ${saldosDaConta(c).map(s => `<span class="saldo">${dinheiro(saldoAtual(c, s.moeda), s.moeda)}</span><small>atual em ${esc(s.moeda)} · inicial ${dinheiro(s.saldoInicial, s.moeda)}</small>`).join("")}${Number(c.investido) > 0.004 ? `<small>investido (não disponível): ${dinheiro(c.investido, "BRL")}</small>` : ""}
         <button class="editar" data-conta="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
     </div>`).join("");
   document.querySelectorAll("[data-conta]").forEach(b => b.onclick = () => abrirConta(b.dataset.conta));
 }
 
+
+function linhaSaldoConta(s) {
+  return `<div class="grade2 dc-saldo-linha">
+    <label>Moeda <select class="dc-saldo-moeda">
+      <option value="BRL" ${s.moeda === "BRL" ? "selected" : ""}>Real (R$)</option>
+      <option value="USD" ${s.moeda === "USD" ? "selected" : ""}>Dólar (US$)</option>
+      <option value="EUR" ${s.moeda === "EUR" ? "selected" : ""}>Euro (€)</option>
+      <option value="GBP" ${s.moeda === "GBP" ? "selected" : ""}>Libra (£)</option>
+    </select></label>
+    <label>Saldo inicial <input class="dc-saldo-valor" type="number" step="0.01" inputmode="decimal" placeholder="0,00" value="${s.saldoInicial ?? ""}"></label>
+  </div>`;
+}
+function montarSaldosConta(saldos) {
+  $("dc-saldos").innerHTML = saldos.map(linhaSaldoConta).join("");
+}
+$("dc-add-moeda").onclick = () => {
+  const atuais = [...document.querySelectorAll(".dc-saldo-linha")].map(l => ({
+    moeda: l.querySelector(".dc-saldo-moeda").value,
+    saldoInicial: l.querySelector(".dc-saldo-valor").value
+  }));
+  const livres = ["USD", "EUR", "GBP", "BRL"].filter(m => !atuais.some(s => s.moeda === m));
+  atuais.push({ moeda: livres[0] || "USD", saldoInicial: "" });
+  montarSaldosConta(atuais);
+};
 let contaEditando = null;
 function abrirConta(id) {
   contaEditando = id || null;
@@ -293,8 +327,8 @@ function abrirConta(id) {
   $("dc-titulo").textContent = id ? "Editar conta" : "Nova conta";
   $("dc-nome").value = c.nome || "";
   $("dc-tipo").value = c.tipo || "corrente";
-  $("dc-moeda").value = c.moeda || "BRL";
-  $("dc-saldo").value = c.saldoInicial ?? "";
+  montarSaldosConta(saldosDaConta(c));
+  $("dc-investido").value = c.investido ?? "";
   $("dc-data").value = c.dataSaldo || hoje();
   preencherDonos(); $("dc-dono").value = donoNormalizado(c.dono);
   $("dc-obs").value = c.obs || "";
@@ -306,10 +340,16 @@ $("dc-cancelar").onclick = () => $("dlg-conta").close();
 $("dc-salvar").onclick = () => {
   const nome = $("dc-nome").value.trim();
   if (!nome) { alert("Dê um nome para a conta (ex.: Santander)."); return; }
+  const saldos = [...document.querySelectorAll(".dc-saldo-linha")].map(l => ({
+    moeda: l.querySelector(".dc-saldo-moeda").value,
+    saldoInicial: Number(l.querySelector(".dc-saldo-valor").value) || 0
+  })).filter((s, i, a) => a.findIndex(x => x.moeda === s.moeda) === i);
+  if (!saldos.length) saldos.push({ moeda: "BRL", saldoInicial: 0 });
   const conta = {
     id: contaEditando || uid(), nome,
-    tipo: $("dc-tipo").value, moeda: $("dc-moeda").value,
-    saldoInicial: Number($("dc-saldo").value) || 0,
+    tipo: $("dc-tipo").value, moeda: saldos[0].moeda, saldos,
+    saldoInicial: saldos[0].saldoInicial,
+    investido: Number($("dc-investido").value) || 0,
     dataSaldo: $("dc-data").value || hoje(),
     dono: $("dc-dono").value, obs: $("dc-obs").value.trim()
   };
@@ -519,7 +559,7 @@ function listaLancamentos() {
   $("lista-lancamentos").innerHTML = lista.map(l => {
     const conta = contaPorId(l.contaId);
     const destino = contaPorId(l.destinoId);
-    const moeda = conta ? conta.moeda : "BRL";
+    const moeda = l.moeda || (conta ? conta.moeda : "BRL");
     const sinal = l.tipo === "entrada" ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
     const classe = l.tipo === "entrada" ? "positivo" : l.tipo === "saida" ? "negativo" : "";
     const detalhe = l.tipo === "transporte_compra"
@@ -575,6 +615,15 @@ function ajustarFormularioLanc() {
 }
 $("dl-tipo").onchange = ajustarFormularioLanc;
 $("dl-forma").onchange = ajustarFormularioLanc;
+
+function atualizarMoedasLanc(moedaPreferida) {
+  const conta = contaPorId($("dl-conta").value);
+  const moedas = conta ? moedasDaConta(conta) : ["BRL"];
+  $("dl-moeda").innerHTML = moedas.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+  $("dl-moeda").value = moedas.includes(moedaPreferida) ? moedaPreferida : moedas[0];
+  $("dl-moeda-box").hidden = moedas.length < 2;
+}
+$("dl-conta").onchange = () => atualizarMoedasLanc();
 function abrirLancamento(id, tipoInicial) {
   lancEditando = id || null;
   const l = lancamentos().find(x => x.id === id) || {};
@@ -583,7 +632,7 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-data").value = l.data || hoje();
   $("dl-descricao").value = l.descricao || "";
   $("dl-valor").value = l.valor ?? "";
-  const opcoes = dados().contas.map(c => `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(c.moeda)})</option>`).join("");
+  const opcoes = dados().contas.map(c => `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(moedasDaConta(c).join("/"))})</option>`).join("");
   $("dl-conta").innerHTML = opcoes;
   $("dl-destino").innerHTML = opcoes;
   if (l.contaId) $("dl-conta").value = l.contaId;
@@ -601,6 +650,7 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-origem").value = l.origem || "";
   $("dl-obs").value = l.obs || "";
   ajustarFormularioLanc();
+  atualizarMoedasLanc(l.moeda);
   if (l.categoria) $("dl-categoria").value = l.categoria;
   $("dl-excluir").hidden = !id;
   $("dlg-lancamento").showModal();
@@ -645,6 +695,7 @@ $("dl-salvar").onclick = () => {
     taxa: taxaTransporte,
     modalidade: tipo === "transporte_compra" ? (anterior.modalidade || "") : "",
     origem: tipo === "entrada" ? $("dl-origem").value.trim() : "",
+    moeda: (tipo === "saida" && $("dl-forma").value === "credito") || tipo === "detalhe" || tipo.startsWith("transporte") ? "BRL" : ($("dl-moeda").value || "BRL"),
     dono: $("dl-dono").value, obs: $("dl-obs").value.trim()
   };
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
