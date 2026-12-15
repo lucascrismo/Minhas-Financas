@@ -527,8 +527,8 @@ function abrirConta(id) {
   $("dc-tipo").value = c.tipo || "corrente";
   montarSaldosConta(saldosDaConta(c));
   $("dc-investido").value = c.investido ?? "";
-  $("dc-sodexo-refeicao").value = c.sodexoRefeicao ?? "";
-  $("dc-sodexo-alimentacao").value = c.sodexoAlimentacao ?? "";
+  $("dc-sodexo-refeicao").value = c.sodexoRefeicao == null || c.sodexoRefeicao === "" ? "" : String(valorBR(c.sodexoRefeicao)).replace(".", ",");
+  $("dc-sodexo-alimentacao").value = c.sodexoAlimentacao == null || c.sodexoAlimentacao === "" ? "" : String(valorBR(c.sodexoAlimentacao)).replace(".", ",");
   ajustarContaVale();
   $("dc-data").value = c.dataSaldo || hoje();
   preencherDonos(); $("dc-dono").value = donoNormalizado(c.dono);
@@ -549,8 +549,8 @@ $("dc-salvar").onclick = () => {
   })).filter((s, i, a) => a.findIndex(x => x.moeda === s.moeda) === i);
   if (!saldos.length) saldos.push({ moeda: "BRL", saldoInicial: 0 });
   // Vale (Sodexo): o saldo total e a soma dos dois bolsos, sem preencher somado
-  const refeicao = Number($("dc-sodexo-refeicao").value) || 0;
-  const alimentacao = Number($("dc-sodexo-alimentacao").value) || 0;
+  const refeicao = valorBR($("dc-sodexo-refeicao").value);
+  const alimentacao = valorBR($("dc-sodexo-alimentacao").value);
   if ($("dc-tipo").value === "beneficio") {
     saldos.length = 0;
     saldos.push({ moeda: "BRL", saldoInicial: Math.round((refeicao + alimentacao) * 100) / 100 });
@@ -1218,9 +1218,17 @@ $("dcomp-excluir").onclick = () => {
 
 
 // ---- Transporte (cartão Urbs) ----
+function valorBR(v) {
+  if (typeof v === "number") return v;
+  const s = String(v || "").trim().replace(/\s/g, "");
+  if (!s) return 0;
+  // 1.234,56 (BR) ou 14.23 (ponto decimal) ou 14,23 (virgula)
+  const norm = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
+  return Number(norm) || 0;
+}
 function contaVale(c) { return c && c.tipo === "beneficio"; }
 function saldoBolso(conta, bolso, fim) {
-  let s = Number(bolso === "alimentacao" ? conta.sodexoAlimentacao : conta.sodexoRefeicao) || 0;
+  let s = valorBR(bolso === "alimentacao" ? conta.sodexoAlimentacao : conta.sodexoRefeicao);
   lancamentos().forEach(l => {
     if (l.contaId !== conta.id || l.bolso !== bolso) return;
     if (fim && (l.data || "") > fim) return;
