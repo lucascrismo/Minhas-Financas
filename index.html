@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 <header class="topo">
@@ -165,6 +165,11 @@
   <p class="vazio">Saldos da conta, um por moeda (ex.: Nomad com real, dólar e euro na mesma conta):</p>
   <div id="dc-saldos"></div>
   <button class="btn sec" id="dc-add-moeda" type="button">+ Adicionar outra moeda</button>
+  <div class="grade2" id="dc-sodexo-box" hidden>
+    <label>Saldo refeição (R$) <input id="dc-sodexo-refeicao" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+    <label>Saldo alimentação (R$) <input id="dc-sodexo-alimentacao" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+  </div>
+  <p class="vazio" id="dc-sodexo-ajuda" hidden>Conta de vale (Sodexo): informe os dois saldos separados. No painel eles aparecem em card próprio, fora do “sobrou pra gastar”, e cada gasto no vale abate do bolso escolhido.</p>
   <label>Guardado em investimento (R$, não disponível pra gastar)
     <input id="dc-investido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
@@ -329,6 +334,7 @@
       </select>
     </label>
     <label id="dl-destinatario-box" hidden>Para quem (opcional) <input id="dl-destinatario" placeholder="Ex.: loja, pessoa, empresa…"></label>
+    <label id="dl-bolso-box" hidden>Bolso do vale <select id="dl-bolso"><option value="refeicao">Refeição</option><option value="alimentacao">Alimentação</option></select></label>
     <label id="dl-destino-box" hidden>Conta de destino <select id="dl-destino"></select></label>
   </div>
   <div class="grade2" id="dl-credito-box" hidden>
@@ -449,7 +455,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

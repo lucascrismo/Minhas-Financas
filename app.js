@@ -411,7 +411,7 @@ function painel() {
   const periodoPainel = periodoSelecionado();
   const fimPainel = periodoPainel.fim > hoje() ? hoje() : periodoPainel.fim;
   const contas = dados().contas, cartoes = dados().cartoes;
-  const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c));
+  const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c) && !contaVale(c));
   const reservadas = contas.filter(c => naVisao(c.dono, visao) && contaReservada(c));
   const disponivel = livres.reduce((s, c) => s + (moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : 0), 0);
   const proxMes = somarMes(fimPainel.slice(0, 7), 1);
@@ -420,6 +420,14 @@ function painel() {
   const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
   let html = "";
   html += `<div class="resumo"><div class="rotulo">Sobrou pra gastar (R$)</div><div class="valor ${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</div><div class="detalhe">Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado</div></div>`;
+  const periodoTopo = periodoSelecionado();
+  const tmTopo = totaisPeriodo(periodoTopo, visao);
+  html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodoTopo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tmTopo.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas no período</div></div>`;
+  const vales = contas.filter(c => naVisao(c.dono, visao) && contaVale(c));
+  if (vales.length) vales.forEach(c => {
+    html += `<div class="resumo"><div class="rotulo">Saldo ${esc(c.nome)} (R$)</div><div class="valor positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div><div class="detalhe">Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div></div>`;
+  }); else html += `<div class="resumo"><div class="rotulo">Saldo Sodexo (R$)</div><div class="valor">R$ 0,00</div><div class="detalhe">Cadastre a conta Sodexo como Benefício (vale) na aba Contas</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Saldo Urbs (R$)</div><div class="valor positivo">${dinheiro(saldoTransporte(), "BRL")}</div><div class="detalhe">Cartão de transporte · aba Transporte</div></div>`;
   html += `<div class="resumo clicavel" id="card-previsto" title="Clique para ver o detalhamento"><div class="rotulo">Contas previstas em ${mesBR(proxMes)} (R$) · clique pra detalhar</div><div class="valor">${dinheiro(previsto.total, "BRL")}</div><div class="detalhe">${previsto.itens.length ? previsto.itens.length + (previsto.itens.length === 1 ? " conta prevista" : " contas previstas") + " · toque pra ver uma a uma" : "Nada previsto ainda"}</div></div>`;
   html += `<div class="resumo"><div class="rotulo">${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}</div><div class="valor ${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</div><div class="detalhe">${faltaCompletar > 0.004 ? "Previsto menos o que sobrou pra gastar; o salário que entrar cobre o resto" : "O que sobrou pra gastar já cobre o previsto do mês que vem"}</div></div>`;
   const porMoedaReservado = {};
@@ -438,7 +446,6 @@ function painel() {
   html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
   const periodo = periodoSelecionado();
   const tm = totaisPeriodo(periodo, visao);
-  html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tm.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Saiu das contas ${esc(periodo.rotulo)} (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no período</div></div>`;
   const devedor = devedorAte(fimPainel, visao);
   html += `<div class="resumo"><div class="rotulo">Compras no crédito ${esc(periodo.rotulo)} (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
@@ -519,6 +526,9 @@ function abrirConta(id) {
   $("dc-tipo").value = c.tipo || "corrente";
   montarSaldosConta(saldosDaConta(c));
   $("dc-investido").value = c.investido ?? "";
+  $("dc-sodexo-refeicao").value = c.sodexoRefeicao ?? "";
+  $("dc-sodexo-alimentacao").value = c.sodexoAlimentacao ?? "";
+  ajustarContaVale();
   $("dc-data").value = c.dataSaldo || hoje();
   preencherDonos(); $("dc-dono").value = donoNormalizado(c.dono);
   $("dc-reservado").checked = !!c.reservado;
@@ -634,6 +644,12 @@ function abrirCartao(id) {
   $("dk-excluir").hidden = !id;
   $("dlg-cartao").showModal();
 }
+function ajustarContaVale() {
+  const vale = $("dc-tipo").value === "beneficio";
+  $("dc-sodexo-box").hidden = !vale;
+  $("dc-sodexo-ajuda").hidden = !vale;
+}
+$("dc-tipo").onchange = ajustarContaVale;
 $("novo-cartao").onclick = () => abrirCartao(null);
 $("dk-cancelar").onclick = () => $("dlg-cartao").close();
 $("dk-salvar").onclick = () => {
@@ -816,6 +832,8 @@ function ajustarFormularioLanc() {
   $("dl-destino-tipo-box").hidden = !pix;
   $("dl-destinatario-box").hidden = !(pix && !pixMinha);
   $("dl-destino-box").hidden = !(tipo === "transferencia" || pixMinha || saque);
+  const contaSel = contaPorId($("dl-conta").value);
+  $("dl-bolso-box").hidden = !(contaVale(contaSel) && (forma === "beneficio" || tipo === "entrada"));
   $("dl-credito-box").hidden = !credito;
   $("dl-credito-ajuda").hidden = !credito;
   $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem"
@@ -852,7 +870,7 @@ function atualizarMoedasLanc(moedaPreferida) {
   $("dl-moeda").value = moedas.includes(moedaPreferida) ? moedaPreferida : moedas[0];
   $("dl-moeda-box").hidden = moedas.length < 2;
 }
-$("dl-conta").onchange = () => atualizarMoedasLanc();
+$("dl-conta").onchange = () => { atualizarMoedasLanc(); ajustarFormularioLanc(); };
 function abrirLancamento(id, tipoInicial) {
   lancEditando = id || null;
   const l = lancamentos().find(x => x.id === id) || {};
@@ -877,6 +895,7 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-parcelas").oninput = recalcularParcela;
   preencherDonos(); $("dl-dono").value = donoNormalizado(l.dono);
   $("dl-origem").value = l.origem || "";
+  $("dl-bolso").value = l.bolso || "refeicao";
   $("dl-destinatario").value = l.destinatario || "";
   $("dl-destino-tipo").value = l.destinoId ? "minha" : "terceiros";
   $("dl-obs").value = l.obs || "";
@@ -924,6 +943,7 @@ $("dl-salvar").onclick = () => {
     categoria: tipoFinal === "transferencia" ? "" : formaEscolhida === "saque" && tipo === "saida" ? "Saque" : $("dl-categoria").value,
     contaId: (tipo === "detalhe" || tipo === "transporte_uso") ? "" : $("dl-conta").value,
     destinoId: tipoFinal === "transferencia" ? $("dl-destino").value : "",
+    bolso: contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
     destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : "",
     forma: tipo === "saida" ? formaEscolhida : "",
     cartaoId: tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
@@ -1186,6 +1206,17 @@ $("dcomp-excluir").onclick = () => {
 
 
 // ---- Transporte (cartão Urbs) ----
+function contaVale(c) { return c && c.tipo === "beneficio"; }
+function saldoBolso(conta, bolso, fim) {
+  let s = Number(bolso === "alimentacao" ? conta.sodexoAlimentacao : conta.sodexoRefeicao) || 0;
+  lancamentos().forEach(l => {
+    if (l.contaId !== conta.id || l.bolso !== bolso) return;
+    if (fim && (l.data || "") > fim) return;
+    if (l.tipo === "entrada") s += Number(l.valor) || 0;
+    if (l.tipo === "saida" && l.forma === "beneficio") s -= Number(l.valor) || 0;
+  });
+  return s;
+}
 function saldoTransporte() {
   let s = Number((dados().transporte || {}).saldoInicial) || 0;
   lancamentos().forEach(l => {
