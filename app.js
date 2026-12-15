@@ -179,18 +179,23 @@ function creditoExtraRestante(cartao) {
 }
 
 function totaisDoMes(mes, visao) {
-  let entrou = 0, saiu = 0;
+  // Visao de caixa do mes: so entra/sai o que mexeu nas contas.
+  // Compra no credito NAO sai agora (vai pra fatura futura) e pagamento
+  // de fatura sai no mes em que foi pago.
+  let entrou = 0, saiu = 0, credito = 0;
   lancamentos().filter(l => (l.data || "").startsWith(mes)).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
     if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
-    if (l.tipo === "saida") saiu += Number(l.valor) || 0;
+    if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
+    if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
+    if (l.tipo === "pagamento") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
     if (l.tipo === "cambio") saiu += Number(l.taxaValor) || 0;
     if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
   });
-  return { entrou, saiu, sobrou: entrou - saiu };
+  return { entrou, saiu, credito, sobrou: entrou - saiu };
 }
 
 // ---- Abas ----
@@ -265,10 +270,11 @@ function painel() {
   html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
   const tm = totaisDoMes(mesAtual(), visao);
   html += `<div class="resumo"><div class="rotulo">Entrou no mês (R$)</div><div class="valor positivo">${dinheiro(tm.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Saiu no mês (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Gastos no débito, Pix e afins</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Sobrou no mês (R$)</div><div class="valor ${tm.sobrou < 0 ? "negativo" : "positivo"}">${dinheiro(tm.sobrou, "BRL")}</div><div class="detalhe">Entradas menos saídas</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Saiu das contas no mês (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no mês</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Sobrou no mês (R$)</div><div class="valor ${tm.sobrou < 0 ? "negativo" : "positivo"}">${dinheiro(tm.sobrou, "BRL")}</div><div class="detalhe">Entrou menos o que saiu das contas</div></div>`;
   const devedor = dados().cartoes.filter(k => naVisao(k.dono, visao))
     .reduce((s, k) => s + saldoDevedor(k), 0);
+  html += `<div class="resumo"><div class="rotulo">Compras no crédito no mês (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Saldo devedor dos cartões</div></div>`;
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false &&
     naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.valor) || 0), 0);
@@ -554,7 +560,7 @@ function listaLancamentos() {
   const mes = $("filtro-mes").value || mesAtual();
   const tm = totaisDoMes(mes);
   $("resumo-mes").textContent = dados().contas.length
-    ? `Entrou ${dinheiro(tm.entrou, "BRL")} · Saiu ${dinheiro(tm.saiu, "BRL")} · Sobrou ${dinheiro(tm.sobrou, "BRL")} (transferências entre contas não contam)`
+    ? `Entrou ${dinheiro(tm.entrou, "BRL")} · Saiu das contas ${dinheiro(tm.saiu, "BRL")} · Sobrou ${dinheiro(tm.sobrou, "BRL")} · No crédito ${dinheiro(tm.credito, "BRL")} (vai pras faturas futuras)`
     : "Cadastre uma conta primeiro para lançar.";
   const lista = lancamentos()
     .filter(l => (l.data || "").startsWith(mes))
