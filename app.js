@@ -136,6 +136,11 @@ function faturasDoCartao(cartao, fim) {
       mapa[pc.mes] = mapa[pc.mes] || { mes: pc.mes, total: 0, pago: 0 };
       mapa[pc.mes].total += pc.valor;
     }));
+  lancamentos().filter(l => l.tipo === "estorno" && l.cartaoId === cartao.id && (!fim || (l.data || "") <= fim))
+    .forEach(l => {
+      mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
+      mapa[l.faturaMes].total -= Number(l.valor) || 0;
+    });
   lancamentos().filter(l => l.tipo === "pagamento" && l.cartaoId === cartao.id && (!fim || (l.data || "") <= fim))
     .forEach(l => {
       mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
@@ -144,7 +149,7 @@ function faturasDoCartao(cartao, fim) {
   let extra = Number(cartao.creditoExtra) || 0;
   // Pagamento a maior numa fatura vira crédito extra pras seguintes
   const ordenadas = Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes));
-  ordenadas.forEach(f => { if (f.pago > f.total) { extra += f.pago - f.total; f.pago = f.total; } });
+  ordenadas.forEach(f => { if (f.total < 0) { extra += -f.total; f.total = 0; } if (f.pago > f.total) { extra += f.pago - f.total; f.pago = f.total; } });
   return ordenadas.map(f => {
     const bruto = Math.max(0, f.total - f.pago);
     const abatido = Math.min(extra, bruto);
@@ -190,6 +195,8 @@ function totaisDoMes(mes, visao) {
   lancamentos().filter(l => (l.data || "").startsWith(mes)).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
+    // Vale (Sodexo) tem visao separada: recarga nao e "entrou" e gasto no vale nao e "saiu das contas"
+    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return;
     if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
@@ -382,6 +389,7 @@ function totaisPeriodo(periodo, visao) {
   lancamentos().filter(l => periodo.teste(l.data || "")).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
+    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return;
     if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
@@ -422,7 +430,7 @@ function painel() {
   html += `<div class="resumo"><div class="rotulo">Sobrou pra gastar (R$)</div><div class="valor ${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</div><div class="detalhe">Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado</div></div>`;
   const periodoTopo = periodoSelecionado();
   const tmTopo = totaisPeriodo(periodoTopo, visao);
-  html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodoTopo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tmTopo.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas no período</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodoTopo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tmTopo.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas no período, sem a recarga do vale</div></div>`;
   const vales = contas.filter(c => naVisao(c.dono, visao) && contaVale(c));
   if (vales.length) vales.forEach(c => {
     html += `<div class="resumo"><div class="rotulo">Saldo ${esc(c.nome)} (R$)</div><div class="valor positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div><div class="detalhe">Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div></div>`;
@@ -446,7 +454,7 @@ function painel() {
   html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
   const periodo = periodoSelecionado();
   const tm = totaisPeriodo(periodo, visao);
-  html += `<div class="resumo"><div class="rotulo">Saiu das contas ${esc(periodo.rotulo)} (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no período</div></div>`;
+  html += `<div class="resumo"><div class="rotulo">Saiu das contas ${esc(periodo.rotulo)} (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no período, sem gasto no vale</div></div>`;
   const devedor = devedorAte(fimPainel, visao);
   html += `<div class="resumo"><div class="rotulo">Compras no crédito ${esc(periodo.rotulo)} (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Cartões + Pix no crédito, meses seguintes</div></div>`;
@@ -459,6 +467,7 @@ function painel() {
   $("resumo-cards").innerHTML = html;
   const cardPrev = document.getElementById("card-previsto");
   if (cardPrev) cardPrev.onclick = () => {
+    if (organizandoPainel) return;
     $("dpr-titulo").textContent = "Contas previstas em " + mesBR(proxMes);
     $("dpr-lista").innerHTML = previsto.itens.length ? previsto.itens.map(i => `
       <div class="item"><div><span class="nome">${esc(i.nome)}</span><small>${esc(i.detalhe)}</small></div>
@@ -776,7 +785,7 @@ function listaLancamentos() {
     : "Cadastre uma conta primeiro para lançar.";
   const lista = lancamentos()
     .filter(l => (l.data || "").startsWith(mes))
-    .sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0));
   if (!lista.length) {
     $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês. Lance entradas com a origem do dinheiro e gastos no débito/Pix: o saldo da conta se mexe sozinho.</p>`;
     return;
@@ -785,8 +794,8 @@ function listaLancamentos() {
     const conta = contaPorId(l.contaId);
     const destino = contaPorId(l.destinoId);
     const moeda = l.moeda || (conta ? conta.moeda : "BRL");
-    const sinal = (l.tipo === "entrada" || l.tipo === "pix_credito") ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
-    const classe = (l.tipo === "entrada" || l.tipo === "pix_credito") ? "positivo" : (l.tipo === "saida" || l.tipo === "pagamento_pix") ? "negativo" : "";
+    const sinal = (l.tipo === "entrada" || l.tipo === "pix_credito" || l.tipo === "estorno") ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
+    const classe = (l.tipo === "entrada" || l.tipo === "pix_credito" || l.tipo === "estorno") ? "positivo" : (l.tipo === "saida" || l.tipo === "pagamento_pix") ? "negativo" : "";
     const detalhe = l.tipo === "cambio" ? `conversão na ${esc(conta ? conta.nome : "?")}: saiu ${dinheiro(l.valorOrigem, l.moedaOrigem || "BRL")} (câmbio ${esc(l.cambio)} + taxa ${esc(l.taxaPct)}%) e entrou ${dinheiro(l.valor, l.moedaDestino)}` : l.tipo === "transporte_compra"
       ? `saldo Urbs ${dinheiro(l.valorSaldo, "BRL")} + taxa ${dinheiro(l.taxa, "BRL")} · ${esc(l.modalidade || "")} · saiu de ${esc(conta ? conta.nome : "?")}`
       : l.tipo === "transporte_uso" ? "uso do cartão Urbs"
@@ -794,6 +803,7 @@ function listaLancamentos() {
       ? `entrou na conta ${esc(conta ? conta.nome : "?")} · deve ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x (dívida separada, não é receita)`
       : l.tipo === "pagamento_pix"
       ? `parcela do Pix no crédito · saiu de ${esc(conta ? conta.nome : "?")}`
+      : l.tipo === "estorno" ? `estorno no cartão ${esc((cartaoPorId(l.cartaoId) || {}).nome || "")} · abate na fatura de ${mesBR(l.faturaMes)}`
       : l.tipo === "pagamento"
       ? `fatura de ${mesBR(l.faturaMes)} · saiu de ${esc(conta ? conta.nome : "?")}`
       : l.tipo === "detalhe"
@@ -804,7 +814,7 @@ function listaLancamentos() {
       ? `${esc(conta ? conta.nome : "?")} → ${esc(destino ? destino.nome : "?")}`
       : `${esc(l.categoria || "")} · ${esc(conta ? conta.nome : "?")}${l.tipo === "saida" && l.forma ? " · " + esc(FORMAS[l.forma] || l.forma) : ""}${l.tipo === "entrada" && l.origem ? " · origem: " + esc(l.origem) : ""}`;
     return `
-    <div class="coluna-cartao"><div class="item">
+    <div class="lanc-linha"><div class="item">
       <div>
         <span class="nome">${esc(l.descricao)}</span><span class="chip">${esc(nomeDoDono(l.dono))}</span>
         <small>${dataBR(l.data)} · ${detalhe}${l.obs ? " · " + esc(l.obs) : ""}</small>
@@ -812,10 +822,12 @@ function listaLancamentos() {
       <div class="direita">
         <span class="saldo ${classe}">${sinal} ${dinheiro(l.valor, moeda)}</span>
         <button class="editar" data-lanc="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+        ${l.tipo === "saida" && l.forma === "credito" ? `<button class="editar" data-estornar="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Estornar</button>` : ""}
       </div>
-    </div>`;
+    </div></div>`;
   }).join("");
   document.querySelectorAll("[data-lanc]").forEach(b => b.onclick = () => abrirLancamento(b.dataset.lanc));
+  document.querySelectorAll("[data-estornar]").forEach(b => b.onclick = () => abrirEstorno(b.dataset.estornar));
 }
 
 let lancEditando = null;
@@ -834,10 +846,17 @@ function ajustarFormularioLanc() {
   const especial = ["detalhe", "transporte_uso"].includes(tipo);
   $("dl-categoria-box").hidden = tipo === "transferencia" || saque;
   $("dl-forma-box").hidden = tipo !== "saida";
-  $("dl-origem-box").hidden = tipo !== "entrada";
+  const ehEstorno = tipo === "estorno" || (tipo === "entrada" && $("dl-eh-estorno").checked);
+  $("dl-estorno-check-box").hidden = tipo !== "entrada";
+  $("dl-estorno-box").hidden = !ehEstorno;
+  if (ehEstorno) {
+    $("dl-estorno-cartao").innerHTML = dados().cartoes.map(k => `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("");
+    if (!$("dl-estorno-fatura").value) $("dl-estorno-fatura").value = somarMes(mesAtual(), 1);
+  }
+  $("dl-origem-box").hidden = tipo !== "entrada" || ehEstorno;
   // Conta de origem: some no credito (quem paga e o cartao) e nos detalhes
-  $("dl-conta-box").hidden = credito || especial;
-  $("dl-moeda-box").hidden = credito || especial;
+  $("dl-conta-box").hidden = credito || especial || ehEstorno;
+  $("dl-moeda-box").hidden = credito || especial || ehEstorno;
   if (!credito && !especial) atualizarMoedasLanc($("dl-moeda").value);
   // Destino: transferencia sempre; Pix so se for pra minha conta; saque se houver conta de dinheiro
   const pixMinha = pix && $("dl-destino-tipo").value === "minha";
@@ -865,15 +884,16 @@ function ajustarFormularioLanc() {
   };
   $("dl-forma-ajuda").textContent = tipo === "saida" ? (ajudas[forma] || "") : "";
   $("dl-forma-ajuda").hidden = tipo !== "saida" || credito;
-  if (tipo !== "transferencia" && CATEGORIAS[tipo]) {
+  if (tipo !== "transferencia" && (CATEGORIAS[tipo] || CATEGORIAS.entrada)) {
     const atual = $("dl-categoria").value;
-    $("dl-categoria").innerHTML = CATEGORIAS[tipo].map(c => `<option>${esc(c)}</option>`).join("");
-    if (CATEGORIAS[tipo].includes(atual)) $("dl-categoria").value = atual;
+    $("dl-categoria").innerHTML = (CATEGORIAS[tipo] || CATEGORIAS.entrada).map(c => `<option>${esc(c)}</option>`).join("");
+    if ((CATEGORIAS[tipo] || CATEGORIAS.entrada).includes(atual)) $("dl-categoria").value = atual;
   }
 }
 $("dl-tipo").onchange = ajustarFormularioLanc;
 $("dl-forma").onchange = ajustarFormularioLanc;
 $("dl-destino-tipo").onchange = ajustarFormularioLanc;
+$("dl-eh-estorno").onchange = ajustarFormularioLanc;
 
 function atualizarMoedasLanc(moedaPreferida) {
   const conta = contaPorId($("dl-conta").value);
@@ -907,6 +927,8 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-parcelas").oninput = recalcularParcela;
   preencherDonos(); $("dl-dono").value = donoNormalizado(l.dono);
   $("dl-origem").value = l.origem || "";
+  $("dl-eh-estorno").checked = l.tipo === "estorno";
+  if (l.tipo === "estorno") { ajustarFormularioLanc(); $("dl-estorno-cartao").value = l.cartaoId || ""; $("dl-estorno-fatura").value = l.faturaMes || ""; }
   $("dl-bolso").value = l.bolso || "refeicao";
   $("dl-destinatario").value = l.destinatario || "";
   $("dl-destino-tipo").value = l.destinoId ? "minha" : "terceiros";
@@ -943,23 +965,24 @@ $("dl-salvar").onclick = () => {
   const formaEscolhida = $("dl-forma").value;
   const viraTransferencia = tipo === "saida" && ((formaEscolhida === "pix" && $("dl-destino-tipo").value === "minha")
     || (formaEscolhida === "saque" && $("dl-destino").value && $("dl-destino").value !== $("dl-conta").value));
-  const tipoFinal = viraTransferencia ? "transferencia" : tipo;
+  const ehEstornoSalvar = tipo === "estorno" || (tipo === "entrada" && $("dl-eh-estorno").checked);
+  const tipoFinal = ehEstornoSalvar ? "estorno" : viraTransferencia ? "transferencia" : tipo;
   const taxaTransporte = tipo === "transporte_compra" ? (Number(anterior.taxa) || 0) : 0;
   if (tipo === "transporte_compra" && valor <= taxaTransporte) {
     alert("O total pago precisa ser maior que a taxa (" + dinheiro(taxaTransporte, "BRL") + "), pois a diferença é o saldo que entrou no cartão Urbs.");
     return;
   }
   const lanc = {
-    id: lancEditando || uid(), tipo: tipoFinal,
+    id: lancEditando || uid(), tipo: tipoFinal, criadoEm: anterior.criadoEm || Date.now(),
     data: $("dl-data").value || hoje(), descricao, valor,
-    categoria: tipoFinal === "transferencia" ? "" : formaEscolhida === "saque" && tipo === "saida" ? "Saque" : $("dl-categoria").value,
+    categoria: tipoFinal === "estorno" ? "Estorno" : tipoFinal === "transferencia" ? "" : formaEscolhida === "saque" && tipo === "saida" ? "Saque" : $("dl-categoria").value,
     contaId: (tipo === "detalhe" || tipo === "transporte_uso") ? "" : $("dl-conta").value,
     destinoId: tipoFinal === "transferencia" ? $("dl-destino").value : "",
     bolso: contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
     destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : "",
     forma: tipo === "saida" ? formaEscolhida : "",
-    cartaoId: tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
-    faturaMes: tipo === "pagamento" ? (anterior.faturaMes || "") : "",
+    cartaoId: tipoFinal === "estorno" ? $("dl-estorno-cartao").value : tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
+    faturaMes: tipoFinal === "estorno" ? $("dl-estorno-fatura").value : (anterior.faturaMes || ""),
     parcelas: tipo === "saida" && $("dl-forma").value === "credito" ? Math.max(1, Number($("dl-parcelas").value) || 1) : (anterior.parcelas || 1),
     valorParcela: tipo === "saida" && $("dl-forma").value === "credito"
       ? (Number($("dl-valor-parcela").value) || valor / Math.max(1, Number($("dl-parcelas").value) || 1)) : (anterior.valorParcela || 0),
@@ -1233,7 +1256,7 @@ function saldoBolso(conta, bolso, fim) {
     if (l.contaId !== conta.id || l.bolso !== bolso) return;
     if (fim && (l.data || "") > fim) return;
     if (l.tipo === "entrada") s += Number(l.valor) || 0;
-    if (l.tipo === "saida" && l.forma === "beneficio") s -= Number(l.valor) || 0;
+    if (l.tipo === "saida" && l.forma !== "credito") s -= Number(l.valor) || 0;
   });
   return s;
 }
@@ -1256,7 +1279,7 @@ function listaTransporte() {
     `<div class="resumo"><div class="rotulo">Saldo no cartão Urbs</div><div class="valor positivo">${dinheiro(saldoTransporte(), "BRL")}</div><div class="detalhe">Saldo inicial + compras − usos</div></div>` +
     `<div class="resumo"><div class="rotulo">Taxas já pagas</div><div class="valor negativo">${dinheiro(taxas, "BRL")}</div><div class="detalhe">Taxa não vira saldo</div></div>`;
   const movs = lancamentos().filter(l => l.tipo === "transporte_compra" || l.tipo === "transporte_uso")
-    .sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+    .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0));
   $("lista-transporte").innerHTML = movs.length ? movs.map(l => `
     <div class="item">
       <div><span class="nome">${l.tipo === "transporte_compra" ? "Compra de saldo" : "Uso"}</span>
@@ -1437,6 +1460,14 @@ $("dpr-fechar").onclick = () => $("dlg-previsto").close();
 // ---- Organizar quadrantes do painel (arrastar + ocultar, salvo no Firebase) ----
 let organizandoPainel = false;
 function idCard(rotulo) {
+  const r0 = rotulo.toLowerCase();
+  // Cards cujo rotulo muda (periodo, falta x folga) precisam de id fixo,
+  // senao perdem posicao e o oculto quando o texto troca.
+  if (r0.startsWith("entrou")) return "entrou-periodo";
+  if (r0.startsWith("saiu das contas")) return "saiu-periodo";
+  if (r0.startsWith("compras no crédito") || r0.startsWith("compras no credito")) return "credito-periodo";
+  if (r0.startsWith("contas previstas")) return "contas-previstas";
+  if (r0.startsWith("falta completar") || r0.startsWith("folga pro")) return "falta-folga-mes-que-vem";
   return rotulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/em [a-z]{3}\/\d{4}/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 }
@@ -1464,6 +1495,19 @@ function aplicarOrdemPainel() {
       b.title = oculto ? "Mostrar quadrante" : "Ocultar quadrante";
       b.onclick = ev => { ev.stopPropagation(); alternarOcultoCard(c.dataset.card); };
       c.appendChild(b);
+      [["◀", -1], ["▶", 1]].forEach(([txt, dir]) => {
+        const m = document.createElement("button");
+        m.className = "mover " + (dir < 0 ? "mover-esq" : "mover-dir");
+        m.textContent = txt; m.title = dir < 0 ? "Mover pra trás" : "Mover pra frente";
+        m.onclick = ev => {
+          ev.stopPropagation();
+          const irmao = dir < 0 ? c.previousElementSibling : c.nextElementSibling;
+          if (!irmao) return;
+          if (dir < 0) caixa.insertBefore(c, irmao); else caixa.insertBefore(irmao, c);
+          salvarOrdemPainel(); painel();
+        };
+        c.appendChild(m);
+      });
     }
     c.draggable = organizandoPainel;
     c.ondragstart = ev => ev.dataTransfer.setData("text/plain", c.dataset.card);
@@ -1477,7 +1521,11 @@ function aplicarOrdemPainel() {
 }
 function salvarOrdemPainel() {
   dados().painel = dados().painel || {};
-  dados().painel.ordem = [...$("resumo-cards").children].map(c => c.dataset.card);
+  const atuais = [...$("resumo-cards").children].map(c => c.dataset.card);
+  const antiga = dados().painel.ordem || [];
+  // Card condicional ausente agora (reservado, investimento...) nao perde o lugar
+  antiga.forEach((id, i) => { if (!atuais.includes(id)) atuais.splice(Math.min(i, atuais.length), 0, id); });
+  dados().painel.ordem = atuais;
   window.fb.salvarDados();
 }
 function alternarOcultoCard(id) {
@@ -1496,3 +1544,17 @@ $("organizar-painel").onclick = () => {
   if (!organizandoPainel) salvarOrdemPainel();
   painel();
 };
+
+function abrirEstorno(id) {
+  const l = lancamentos().find(x => x.id === id);
+  if (!l) return;
+  abrirLancamento(null, "entrada");
+  $("dl-titulo").textContent = "Estorno de cartão";
+  $("dl-descricao").value = "Estorno " + l.descricao;
+  $("dl-valor").value = l.valor;
+  $("dl-eh-estorno").checked = true;
+  ajustarFormularioLanc();
+  $("dl-estorno-cartao").value = l.cartaoId || "";
+  $("dl-estorno-fatura").value = parcelasDoLancamento(l)[0]?.mes || somarMes(mesAtual(), 1);
+  $("dl-obs").value = "Estorno total ou parcial: ajuste o valor se for parcial";
+}

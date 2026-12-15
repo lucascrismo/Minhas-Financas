@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 <header class="topo">
@@ -304,6 +304,7 @@
         <option value="pix_credito" disabled>Pix no crédito (recebido)</option>
         <option value="pagamento_pix" disabled>Parcela de Pix no crédito</option>
         <option value="cambio" disabled>Conversão de moeda</option>
+        <option value="estorno" disabled>Estorno de cartão</option>
       </select>
     </label>
     <label>Data <input id="dl-data" type="date"></label>
@@ -352,6 +353,11 @@
       </select>
     </label>
     <label id="dl-origem-box" hidden>Origem do dinheiro <input id="dl-origem" placeholder="Ex.: Vivo, venda, reembolso…"></label>
+  </div>
+  <label class="check" id="dl-estorno-check-box" hidden><input type="checkbox" id="dl-eh-estorno"> É estorno de cartão (abate da fatura, não entra em conta)</label>
+  <div class="grade2" id="dl-estorno-box" hidden>
+    <label>Cartão do estorno <select id="dl-estorno-cartao"></select></label>
+    <label>Abate na fatura de <input id="dl-estorno-fatura" type="month"></label>
   </div>
   <label>Observação <input id="dl-obs"></label>
   <div class="acoes">
@@ -456,7 +462,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=36"></script>
+<script src="app.js?v=38"></script>
 <script type="module" src="firebase.js?v=34&x=15"></script>
 </body>
 </html>
