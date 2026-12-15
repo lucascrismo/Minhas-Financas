@@ -300,20 +300,29 @@
     <label>Valor <input id="dl-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></label>
     <label id="dl-categoria-box">Categoria <select id="dl-categoria"></select></label>
   </div>
+  <label id="dl-forma-box">Como foi pago
+    <select id="dl-forma">
+      <option value="pix">Pix</option>
+      <option value="debito">Débito</option>
+      <option value="credito">Crédito (cartão)</option>
+      <option value="dinheiro">Dinheiro em espécie</option>
+      <option value="beneficio">Vale / benefício</option>
+      <option value="saque">Saque em caixa eletrônico</option>
+      <option value="outro">Outro</option>
+    </select>
+  </label>
+  <p class="vazio" id="dl-forma-ajuda"></p>
   <div class="grade2">
-    <label><span id="dl-conta-rotulo">Conta</span> <select id="dl-conta"></select></label>
+    <label id="dl-conta-box"><span id="dl-conta-rotulo">Conta</span> <select id="dl-conta"></select></label>
     <label id="dl-moeda-box">Moeda <select id="dl-moeda"></select></label>
-    <label id="dl-destino-box" hidden>Conta de destino <select id="dl-destino"></select></label>
-    <label id="dl-forma-box">Forma de pagamento
-      <select id="dl-forma">
-        <option value="pix">Pix</option>
-        <option value="debito">Débito</option>
-        <option value="dinheiro">Dinheiro</option>
-        <option value="beneficio">Vale / benefício</option>
-        <option value="credito">Crédito (cartão)</option>
-        <option value="outro">Outro</option>
+    <label id="dl-destino-tipo-box" hidden>Pix vai para
+      <select id="dl-destino-tipo">
+        <option value="terceiros">Conta de terceiros (sai das minhas carteiras)</option>
+        <option value="minha">Uma das minhas contas (transferência)</option>
       </select>
     </label>
+    <label id="dl-destinatario-box" hidden>Para quem (opcional) <input id="dl-destinatario" placeholder="Ex.: loja, pessoa, empresa…"></label>
+    <label id="dl-destino-box" hidden>Conta de destino <select id="dl-destino"></select></label>
   </div>
   <div class="grade2" id="dl-credito-box" hidden>
     <label>Cartão <select id="dl-cartao"></select></label>
@@ -433,7 +442,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>
