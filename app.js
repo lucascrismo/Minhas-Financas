@@ -697,7 +697,7 @@ $("dp-salvar").onclick = () => {
 
 // ---- Lançamentos ----
 const CATEGORIAS = {
-  saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Assinaturas", "Compras", "Educação", "Outros"],
+  saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Viagem", "Assinaturas", "Compras", "Educação", "Outros"],
   entrada: ["Salário", "Pagamento", "Bônus", "PPR", "Férias / 13º", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"],
   pagamento: ["Pagamento de fatura"],
   detalhe: ["Assinaturas"],
