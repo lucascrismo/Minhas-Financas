@@ -35,7 +35,7 @@ function nomeDaPessoa(email) {
 // Valores antigos (Lucas/Emily/Casal) viram: dono do espaço / outra pessoa / compartilhado
 function donoNormalizado(dono) {
   if (!dono || dono === "Lucas") return (window.fb.espaco && window.fb.espaco.donoEmail) || meuEmail();
-  if (dono === "Emily") return membrosEmails().find(e => e !== ((window.fb.espaco || {}).donoEmail || meuEmail())) || "convidado";
+  if (dono === "Emily" || dono === "convidado") return membrosEmails().find(e => e !== ((window.fb.espaco || {}).donoEmail || meuEmail())) || "convidado";
   if (dono === "Casal") return "compartilhado";
   return dono;
 }
@@ -46,7 +46,9 @@ function nomeDoDono(dono) {
   return nomeDaPessoa(d) + (d === meuEmail() ? " (eu)" : "");
 }
 function opcoesDono() {
+  const temOutraPessoa = membrosEmails().some(e => e !== ((window.fb.espaco || {}).donoEmail || meuEmail()));
   return membrosEmails().map(e => `<option value="${esc(e)}">${esc(nomeDoDono(e))}</option>`).join("")
+    + (temOutraPessoa ? "" : `<option value="convidado">Convidado (ainda não convidado)</option>`)
     + `<option value="compartilhado">Compartilhado</option>`;
 }
 function preencherDonos() {
@@ -61,6 +63,7 @@ function preencherDonos() {
     const atual = visao.value || "Todos";
     visao.innerHTML = `<option value="Todos">Todos somados</option>`
       + membrosEmails().map(e => `<option value="${esc(e)}">Só ${esc(nomeDoDono(e))}</option>`).join("")
+      + (membrosEmails().length > 1 ? "" : `<option value="convidado">Só convidado</option>`)
       + `<option value="compartilhado">Só compartilhado</option>`;
     visao.value = [...visao.options].some(o => o.value === atual) ? atual : "Todos";
   }
@@ -149,7 +152,7 @@ function textoDisponivel(k) {
   // mostra zero e avisa quanto passou, pra conferir parcela/crédito extra.
   if (k.limiteDisponivel != null) {
     const atual = limiteDisponivelAtual(k);
-    return ` · <strong>disponível hoje ${dinheiro(Math.max(0, atual), "BRL")}</strong> (base do app do banco${k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : ""}, ajustado por compras, pagamentos e crédito extra restante)`;
+    return ` · <strong>disponível hoje ${dinheiro(Math.max(0, atual), "BRL")}</strong> (base do app do banco${k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : ""}, ajustado por compras, pagamentos e crédito extra restante${atual < 0 ? "; pelos lançamentos passou " + dinheiro(-atual, "BRL") + " do disponível: confira parcelas/crédito extra ou atualize a base pelo app" : ""})`;
   }
   if (!k.limite) return "";
   const estimado = (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k);
@@ -167,7 +170,7 @@ function totaisDoMes(mes, visao) {
   lancamentos().filter(l => (l.data || "").startsWith(mes)).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
-    if (l.forma !== "credito" && (!conta || conta.moeda !== "BRL")) return;
+    if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (!conta || conta.moeda !== "BRL")) return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
@@ -187,6 +190,30 @@ $("btn-entrar").onclick = () => window.fb.entrar();
 
 // ---- Painel ----
 $("visao").onchange = () => painel();
+
+function disponivelExibido(k) {
+  if (k.limiteDisponivel != null) return Math.max(0, limiteDisponivelAtual(k));
+  return Math.max(0, (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k));
+}
+function graficoCartoes(visao) {
+  const cartoes = dados().cartoes.filter(k => naVisao(k.dono, visao));
+  if (!cartoes.length) {
+    $("grafico-cartoes").innerHTML = `<p class="vazio">Nenhum cartão cadastrado ainda.</p>`;
+    return;
+  }
+  $("grafico-cartoes").innerHTML = cartoes.map(k => {
+    const limite = Number(k.limite) || 0;
+    const restante = disponivelExibido(k);
+    const usado = Math.max(0, limite - restante);
+    const pctUsado = limite > 0 ? Math.min(100, usado / limite * 100) : 0;
+    const pctRestante = limite > 0 ? Math.max(0, 100 - pctUsado) : 0;
+    return `<div class="barra-limite">
+      <div class="cabeca"><span>${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></span><span>limite ${dinheiro(limite, "BRL")}</span></div>
+      <div class="trilho"><div class="usado" style="width:${pctUsado.toFixed(1)}%"></div><div class="restante" style="width:${pctRestante.toFixed(1)}%"></div></div>
+      <div class="legenda"><span>utilizado ${dinheiro(usado, "BRL")} (${pctUsado.toFixed(0)}%)</span><span>restante ${dinheiro(restante, "BRL")}</span></div>
+    </div>`;
+  }).join("");
+}
 function painel() {
   const visao = $("visao").value;
   const contas = dados().contas, cartoes = dados().cartoes;
@@ -218,6 +245,7 @@ function painel() {
     naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.totalDevido) || 0), 0);
   html += `<div class="resumo"><div class="rotulo">Dívidas / acordos (R$)</div><div class="valor negativo">${dinheiro(dividas, "BRL")}</div><div class="detalhe">Total ainda devido</div></div>`;
   $("resumo-cards").innerHTML = html;
+  graficoCartoes(visao);
 }
 
 // ---- Contas ----
@@ -335,7 +363,9 @@ function listaCartoes() {
 }
 
 let cartaoEditando = null;
+let disponivelEditado = false;
 function abrirCartao(id) {
+  disponivelEditado = false;
   cartaoEditando = id || null;
   const k = dados().cartoes.find(x => x.id === id) || {};
   $("dk-titulo").textContent = id ? "Editar cartão" : "Novo cartão";
@@ -348,6 +378,7 @@ function abrirCartao(id) {
   $("dk-limite").value = k.limite ?? "";
   $("dk-extra").value = k.creditoExtra ?? "";
   $("dk-disponivel").value = k.limiteDisponivel ?? "";
+  $("dk-disponivel").oninput = () => { disponivelEditado = true; };
   preencherDonos(); $("dk-dono").value = donoNormalizado(k.dono);
   $("dk-obs").value = k.obs || "";
   $("dk-excluir").hidden = !id;
@@ -365,12 +396,24 @@ $("dk-salvar").onclick = () => {
   const cartao = {
     id: cartaoEditando || uid(), nome,
     contaId: $("dk-conta").value, fechamento, vencimento,
-    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0, limiteDisponivel: $("dk-disponivel").value === "" ? null : Number($("dk-disponivel").value), limiteDisponivelData: hoje(),
+    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0, limiteDisponivel: $("dk-disponivel").value === "" ? null : Number($("dk-disponivel").value),
     dono: $("dk-dono").value, obs: $("dk-obs").value.trim()
   };
-  if (cartao.limiteDisponivel != null) {
+  const anteriorCartao = dados().cartoes.find(x => x.id === cartao.id) || {};
+  if (cartao.limiteDisponivel != null && disponivelEditado) {
+    // Só recalibra a base quando o disponível do app é informado de novo;
+    // editar nome/extra sem mexer nele mantém os ajustes já acumulados.
+    cartao.limiteDisponivelData = hoje();
     cartao.devedorBase = saldoDevedor(cartao);
     cartao.extraBase = creditoExtraRestante(cartao);
+  } else if (cartao.limiteDisponivel != null) {
+    cartao.limiteDisponivelData = anteriorCartao.limiteDisponivelData || hoje();
+    cartao.devedorBase = anteriorCartao.devedorBase;
+    cartao.extraBase = anteriorCartao.extraBase;
+    if (cartao.devedorBase == null) {
+      cartao.devedorBase = saldoDevedor(cartao);
+      cartao.extraBase = creditoExtraRestante(cartao);
+    }
   }
   const i = dados().cartoes.findIndex(x => x.id === cartao.id);
   if (i >= 0) dados().cartoes[i] = cartao; else dados().cartoes.push(cartao);
@@ -431,7 +474,9 @@ const CATEGORIAS = {
   saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Assinaturas", "Compras", "Educação", "Outros"],
   entrada: ["Salário", "Pagamento", "Bônus", "PPR", "Férias / 13º", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"],
   pagamento: ["Pagamento de fatura"],
-  detalhe: ["Assinaturas"]
+  detalhe: ["Assinaturas"],
+  transporte_compra: ["Transporte"],
+  transporte_uso: ["Transporte"]
 };
 const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
@@ -500,8 +545,8 @@ function ajustarFormularioLanc() {
   $("dl-destino-box").hidden = tipo !== "transferencia";
   $("dl-forma-box").hidden = tipo !== "saida";
   $("dl-origem-box").hidden = tipo !== "entrada";
-  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : tipo === "entrada" ? "Entrou em qual conta" : tipo === "detalhe" ? "Conta (não se aplica)" : "Saiu de qual conta";
-  $("dl-conta").disabled = tipo === "detalhe";
+  $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : tipo === "entrada" ? "Entrou em qual conta" : (tipo === "detalhe" || tipo === "transporte_uso") ? "Conta (não se aplica)" : "Saiu de qual conta";
+  $("dl-conta").disabled = tipo === "detalhe" || tipo === "transporte_uso";
   const credito = tipo === "saida" && $("dl-forma").value === "credito";
   $("dl-credito-box").hidden = !credito;
   $("dl-credito-ajuda").hidden = !credito;
@@ -560,11 +605,16 @@ $("dl-salvar").onclick = () => {
     alert("Cadastre um cartão primeiro para lançar no crédito."); return;
   }
   const anterior = lancamentos().find(x => x.id === lancEditando) || {};
+  const taxaTransporte = tipo === "transporte_compra" ? (Number(anterior.taxa) || 0) : 0;
+  if (tipo === "transporte_compra" && valor <= taxaTransporte) {
+    alert("O total pago precisa ser maior que a taxa (" + dinheiro(taxaTransporte, "BRL") + "), pois a diferença é o saldo que entrou no cartão Urbs.");
+    return;
+  }
   const lanc = {
     id: lancEditando || uid(), tipo,
     data: $("dl-data").value || hoje(), descricao, valor,
     categoria: tipo === "transferencia" ? "" : $("dl-categoria").value,
-    contaId: tipo === "detalhe" ? "" : $("dl-conta").value,
+    contaId: (tipo === "detalhe" || tipo === "transporte_uso") ? "" : $("dl-conta").value,
     destinoId: tipo === "transferencia" ? $("dl-destino").value : "",
     forma: tipo === "saida" ? $("dl-forma").value : "",
     cartaoId: tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
@@ -574,6 +624,9 @@ $("dl-salvar").onclick = () => {
       ? (Number($("dl-valor-parcela").value) || valor / Math.max(1, Number($("dl-parcelas").value) || 1)) : 0,
     faturaInicio: tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-fatura-inicio").value : "",
     compromissoId: lancCompromissoId || anterior.compromissoId || "",
+    valorSaldo: tipo === "transporte_compra" ? valor - taxaTransporte : 0,
+    taxa: taxaTransporte,
+    modalidade: tipo === "transporte_compra" ? (anterior.modalidade || "") : "",
     origem: tipo === "entrada" ? $("dl-origem").value.trim() : "",
     dono: $("dl-dono").value, obs: $("dl-obs").value.trim()
   };
@@ -837,7 +890,7 @@ function listaMembros() {
   const espaco = window.fb.espaco;
   const membros = (espaco && espaco.membrosEmails) || [];
   $("lista-membros").innerHTML = membros.length
-    ? membros.map(e => `<div class="item"><div><span class="nome">${esc(e)}</span><small>${e === (espaco.donoEmail || "") ? "dono do espaço" : "pode ver e lançar"}</small></div></div>`).join("")
+    ? membros.map(e => `<div class="item"><div><span class="nome">${esc(nomeDaPessoa(e))}</span><small>${esc(e)} · ${e === (espaco.donoEmail || "") ? "dono do espaço" : "pode ver e lançar"}</small></div></div>`).join("")
     : "";
   $("convidar").disabled = !(espaco && espaco.ehDono);
 }
@@ -848,7 +901,7 @@ $("convidar").onclick = async () => {
     await window.fb.convidar(email);
     $("convite-email").value = "";
     listaMembros();
-    alert("Convite registrado. Quando ela entrar no site com esse e-mail do Google, cai neste espaço.");
+    alert("Convite registrado. Quando a pessoa entrar no site com esse e-mail do Google, cai neste espaço.");
   } catch (e) { alert("Não consegui convidar: " + e.message); }
 };
 
@@ -856,7 +909,8 @@ $("convidar").onclick = async () => {
 $("exportar").onclick = () => {
   const blob = new Blob([JSON.stringify({
     exportadoEm: new Date().toISOString(),
-    contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos()
+    contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
+    transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {}
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

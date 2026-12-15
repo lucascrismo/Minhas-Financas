@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <header class="topo">
@@ -37,8 +37,8 @@
       <div class="filtros"><label>Visão <select id="visao"><option value="Todos">Todos somados</option></select></label></div>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
-        <h2>Começo</h2>
-        <p class="vazio" id="painel-texto">Cadastre suas contas com o saldo consolidado de dezembro. Depois a gente lança entradas, gastos e faturas por cima desse ponto de partida.</p>
+        <h2>Limites dos cartões</h2>
+        <div id="grafico-cartoes"></div>
       </div>
     </section>
 
@@ -225,6 +225,8 @@
         <option value="transferencia">Transferência entre contas</option>
         <option value="pagamento" disabled>Pagamento de fatura</option>
         <option value="detalhe" disabled>Detalhe (já dentro de outra fatura)</option>
+        <option value="transporte_compra" disabled>Compra de saldo Urbs</option>
+        <option value="transporte_uso" disabled>Uso do cartão Urbs</option>
       </select>
     </label>
     <label>Data <input id="dl-data" type="date"></label>
@@ -366,7 +368,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=16"></script>
+<script src="app.js?v=18"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>
