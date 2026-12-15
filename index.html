@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <header class="topo">
@@ -229,6 +229,13 @@
     <button class="btn sec" id="dpx-cancelar">Cancelar</button>
   </div>
 </dialog>
+
+<dialog id="dlg-previsto">
+  <h2 id="dpr-titulo">Contas previstas</h2>
+  <div id="dpr-lista"></div>
+  <p class="vazio" id="dpr-resumo"></p>
+  <div class="acoes"><button class="btn" id="dpr-fechar">Fechar</button></div>
+</dialog>
 <dialog id="dlg-cartao">
   <h2 id="dk-titulo">Cartão</h2>
   <label>Nome do cartão
@@ -442,7 +449,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>
