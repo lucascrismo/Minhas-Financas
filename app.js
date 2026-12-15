@@ -143,6 +143,19 @@ function limiteDisponivelAtual(cartao) {
   const variacaoExtra = creditoExtraRestante(cartao) - (Number(cartao.extraBase) || 0);
   return (Number(cartao.limiteDisponivel) || 0) - variacaoDevedor + variacaoExtra;
 }
+
+function textoDisponivel(k) {
+  // Disponível nunca aparece negativo: se os lançamentos passam do limite,
+  // mostra zero e avisa quanto passou, pra conferir parcela/crédito extra.
+  if (k.limiteDisponivel != null) {
+    const atual = limiteDisponivelAtual(k);
+    return ` · <strong>disponível hoje ${dinheiro(Math.max(0, atual), "BRL")}</strong> (base do app do banco${k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : ""}, ajustado por compras, pagamentos e crédito extra restante)`;
+  }
+  if (!k.limite) return "";
+  const estimado = (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k);
+  if (estimado >= 0) return ` · disponível estimado pelos lançamentos ${dinheiro(estimado, "BRL")}`;
+  return ` · <strong>disponível hoje ${dinheiro(0, "BRL")}</strong> (lançamentos ${dinheiro(-estimado, "BRL")} acima do limite total: confira parcelas e crédito extra, ou informe o disponível do app do banco ao editar o cartão)`;
+}
 function creditoExtraRestante(cartao) {
   const faturas = faturasDoCartao(cartao);
   if (faturas.length) return faturas[faturas.length - 1].extraRestante || 0;
@@ -309,7 +322,7 @@ function listaCartoes() {
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
       </div>
       <div class="direita">
-        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite total " + dinheiro(k.limite, "BRL") : ""}${k.limiteDisponivel != null ? " · <strong>disponível hoje " + dinheiro(limiteDisponivelAtual(k), "BRL") + "</strong> (base do app do banco" + (k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : "") + ", ajustado por compras, pagamentos e crédito extra restante)" : ""}${k.limite ? " · disponível estimado pelos lançamentos " + dinheiro((Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k), "BRL") : ""}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
+        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite total " + dinheiro(k.limite, "BRL") : ""}${textoDisponivel(k)}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
         <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
     </div>${linhas}`;
