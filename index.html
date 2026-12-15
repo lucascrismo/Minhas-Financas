@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="topo">
@@ -28,10 +28,12 @@
       <button data-aba="contas">🏦 Contas</button>
       <button data-aba="lancamentos">🧾 Lançamentos</button>
       <button data-aba="cartoes">💳 Cartões</button>
+      <button data-aba="compromissos">📌 Compromissos</button>
       <button data-aba="dados">⚙️ Dados</button>
     </nav>
 
     <section id="aba-painel">
+      <div class="filtros"><label>Visão <select id="visao"><option value="Todos">Todos (casal somado)</option><option value="Lucas">Só Lucas</option><option value="Emily">Só Emily</option><option value="Casal">Só itens do casal</option></select></label></div>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
         <h2>Começo</h2>
@@ -74,11 +76,27 @@
       </div>
     </section>
 
+    <section id="aba-compromissos" hidden>
+      <div class="card">
+        <div class="linha-titulo">
+          <h2>Boletos, dívidas e assinaturas</h2>
+          <button class="btn" id="novo-compromisso">+ Novo</button>
+        </div>
+        <p class="vazio" id="resumo-assinaturas"></p>
+        <div id="lista-compromissos"></div>
+      </div>
+    </section>
+
     <section id="aba-dados" hidden>
       <div class="card">
         <h2>Dados e backup</h2>
         <p class="vazio">Exporte uma cópia em JSON de vez em quando e guarde onde você guarda seus arquivos importantes.</p>
         <button class="btn sec" id="exportar">Exportar backup (JSON)</button>
+        <h3>Compartilhar com a Emily</h3>
+        <p class="vazio">Convide pelo e-mail da conta Google dela. Ao entrar no site com esse e-mail, ela cai neste mesmo espaço e pode ver e lançar. O que é de cada um continua marcado como Lucas, Emily ou Casal.</p>
+        <div class="filtros"><input id="convite-email" type="email" placeholder="e-mail da Emily" style="flex:1;min-width:220px">
+        <button class="btn" id="convidar">Convidar</button></div>
+        <div id="lista-membros"></div>
       </div>
     </section>
   </div>
@@ -99,6 +117,7 @@
         <option value="internacional">Conta internacional</option>
         <option value="beneficio">Benefício (vale)</option>
         <option value="dinheiro">Dinheiro em espécie</option>
+        <option value="credito">Crédito (cartão)</option>
         <option value="outro">Outro</option>
       </select>
     </label>
@@ -199,10 +218,18 @@
         <option value="debito">Débito</option>
         <option value="dinheiro">Dinheiro</option>
         <option value="beneficio">Vale / benefício</option>
+        <option value="credito">Crédito (cartão)</option>
         <option value="outro">Outro</option>
       </select>
     </label>
   </div>
+  <div class="grade2" id="dl-credito-box" hidden>
+    <label>Cartão <select id="dl-cartao"></select></label>
+    <label>Parcelas <input id="dl-parcelas" type="number" min="1" max="60" step="1" value="1"></label>
+    <label>Valor de cada parcela <input id="dl-valor-parcela" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Primeira parcela na fatura de <input id="dl-fatura-inicio" type="month"></label>
+  </div>
+  <p class="vazio" id="dl-credito-ajuda" hidden>Compra no crédito não sai do saldo agora: entra na fatura. O valor acima é o total da compra; a parcela é calculada e pode ser editada se tiver juros.</p>
   <div class="grade2">
     <label>De quem é
       <select id="dl-dono">
@@ -221,7 +248,62 @@
   </div>
 </dialog>
 
-<script src="app.js?v=4"></script>
-<script type="module" src="firebase.js?v=4"></script>
+<dialog id="dlg-pagamento">
+  <h2 id="dp-titulo">Pagar fatura</h2>
+  <div class="grade2">
+    <label>Data do pagamento <input id="dp-data" type="date"></label>
+    <label>Valor pago <input id="dp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
+  </div>
+  <label>Saiu de qual conta <select id="dp-conta"></select></label>
+  <p class="vazio">Pagar a fatura não é um gasto novo: o gasto foi a compra. Aqui só sai o dinheiro da conta escolhida.</p>
+  <div class="acoes">
+    <button class="btn" id="dp-salvar">Registrar pagamento</button>
+    <button class="btn sec" id="dp-cancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-compromisso">
+  <h2 id="dc-titulo">Compromisso</h2>
+  <div class="grade2">
+    <label>Tipo
+      <select id="dc-tipo">
+        <option value="boleto">Boleto / conta</option>
+        <option value="divida">Dívida / acordo</option>
+        <option value="assinatura">Assinatura / streaming</option>
+      </select>
+    </label>
+    <label>Nome <input id="dc-nome" placeholder="Ex.: Luz, Serasa, Netflix…"></label>
+  </div>
+  <div class="grade2">
+    <label>Valor mensal / da parcela <input id="dc-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Dia de vencimento / cobrança <input id="dc-dia" type="number" min="1" max="31" step="1"></label>
+  </div>
+  <div class="grade2">
+    <label>Onde cobra
+      <select id="dc-onde">
+        <option value="conta">Conta (débito/Pix/boleto)</option>
+        <option value="cartao">Cartão de crédito</option>
+        <option value="embutido">Embutido em outra fatura (ex.: Netflix na Vivo)</option>
+      </select>
+    </label>
+    <label id="dc-conta-box">Conta <select id="dc-conta"></select></label>
+    <label id="dc-cartao-box" hidden>Cartão <select id="dc-cartao"></select></label>
+  </div>
+  <div class="grade2">
+    <label id="dc-total-box" hidden>Total ainda devido <input id="dc-total" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>De quem é
+      <select id="dc-dono"><option value="Lucas">Lucas</option><option value="Emily">Emily</option><option value="Casal">Casal</option></select>
+    </label>
+  </div>
+  <label>Observação <input id="dc-obs" placeholder="Ex.: vem na fatura da Vivo"></label>
+  <div class="acoes">
+    <button class="btn" id="dc-salvar">Salvar</button>
+    <button class="btn sec" id="dc-cancelar">Cancelar</button>
+    <button class="btn perigo" id="dc-excluir">Excluir</button>
+  </div>
+</dialog>
+
+<script src="app.js?v=5"></script>
+<script type="module" src="firebase.js?v=5"></script>
 </body>
 </html>

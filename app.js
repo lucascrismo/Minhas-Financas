@@ -29,18 +29,63 @@ function saldoAtual(conta) {
   lancamentos().forEach(l => {
     const v = Number(l.valor) || 0;
     if (l.tipo === "entrada" && l.contaId === conta.id) s += v;
-    if (l.tipo === "saida" && l.contaId === conta.id) s -= v;
+    if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
+    if (l.tipo === "pagamento" && l.contaId === conta.id) s -= v;
     if (l.tipo === "transferencia" && l.contaId === conta.id) s -= v;
     if (l.tipo === "transferencia" && l.destinoId === conta.id) s += v;
   });
   return s;
 }
 const mesAtual = () => hoje().slice(0, 7);
-function totaisDoMes(mes) {
+const compromissos = () => dados().compromissos || [];
+const cartaoPorId = id => dados().cartoes.find(k => k.id === id);
+function somarMes(mes, n) {
+  const [a, m] = mes.split("-").map(Number);
+  const d = new Date(a, m - 1 + n, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function mesBR(mes) {
+  const [a, m] = (mes || "").split("-");
+  const nomes = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  return (nomes[Number(m) - 1] || m) + "/" + a;
+}
+function faturaDaCompra(cartao, data) {
+  const [a, m, dia] = (data || hoje()).split("-").map(Number);
+  let fecha = a + "-" + String(m).padStart(2, "0");
+  if (dia > Number(cartao.fechamento)) fecha = somarMes(fecha, 1);
+  return Number(cartao.vencimento) > Number(cartao.fechamento) ? fecha : somarMes(fecha, 1);
+}
+function parcelasDoLancamento(l) {
+  const cartao = cartaoPorId(l.cartaoId);
+  if (!cartao) return [];
+  const n = Math.max(1, Number(l.parcelas) || 1);
+  const inicio = l.faturaInicio || faturaDaCompra(cartao, l.data);
+  const vp = Number(l.valorParcela) || (Number(l.valor) || 0) / n;
+  return Array.from({ length: n }, (_, i) => ({ mes: somarMes(inicio, i), valor: vp, numero: i + 1, total: n }));
+}
+function faturasDoCartao(cartao) {
+  const mapa = {};
+  lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && l.cartaoId === cartao.id)
+    .forEach(l => parcelasDoLancamento(l).forEach(pc => {
+      mapa[pc.mes] = mapa[pc.mes] || { mes: pc.mes, total: 0, pago: 0 };
+      mapa[pc.mes].total += pc.valor;
+    }));
+  lancamentos().filter(l => l.tipo === "pagamento" && l.cartaoId === cartao.id)
+    .forEach(l => {
+      mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
+      mapa[l.faturaMes].pago += Number(l.valor) || 0;
+    });
+  return Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes))
+    .map(f => ({ ...f, falta: Math.max(0, f.total - f.pago) }));
+}
+const saldoDevedor = cartao => faturasDoCartao(cartao).reduce((s, f) => s + f.falta, 0);
+
+function totaisDoMes(mes, visao) {
   let entrou = 0, saiu = 0;
   lancamentos().filter(l => (l.data || "").startsWith(mes)).forEach(l => {
+    if (visao && visao !== "Todos" && (l.dono || "Lucas") !== visao) return;
     const conta = contaPorId(l.contaId);
-    if (!conta || conta.moeda !== "BRL") return;
+    if (l.forma !== "credito" && (!conta || conta.moeda !== "BRL")) return;
     if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
     if (l.tipo === "saida") saiu += Number(l.valor) || 0;
   });
@@ -51,16 +96,18 @@ function totaisDoMes(mes) {
 document.querySelectorAll(".abas button").forEach(b => {
   b.onclick = () => {
     document.querySelectorAll(".abas button").forEach(x => x.classList.toggle("ativa", x === b));
-    ["painel", "contas", "lancamentos", "cartoes", "dados"].forEach(a => { $("aba-" + a).hidden = a !== b.dataset.aba; });
+    ["painel", "contas", "lancamentos", "cartoes", "compromissos", "dados"].forEach(a => { $("aba-" + a).hidden = a !== b.dataset.aba; });
   };
 });
 $("btn-entrar").onclick = () => window.fb.entrar();
 
 // ---- Painel ----
+$("visao").onchange = () => painel();
 function painel() {
+  const visao = $("visao").value;
   const contas = dados().contas, cartoes = dados().cartoes;
   const porMoeda = {};
-  contas.forEach(c => { porMoeda[c.moeda] = (porMoeda[c.moeda] || 0) + saldoAtual(c); });
+  contas.filter(c => visao === "Todos" || (c.dono || "Lucas") === visao).forEach(c => { porMoeda[c.moeda] = (porMoeda[c.moeda] || 0) + saldoAtual(c); });
   const moedas = Object.keys(porMoeda);
   let html = "";
   if (!moedas.length) {
@@ -73,10 +120,19 @@ function painel() {
   }
   html += `<div class="resumo"><div class="rotulo">Contas</div><div class="valor">${contas.length}</div><div class="detalhe">${contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas"}</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
-  const tm = totaisDoMes(mesAtual());
+  const tm = totaisDoMes(mesAtual(), visao);
   html += `<div class="resumo"><div class="rotulo">Entrou no mês (R$)</div><div class="valor positivo">${dinheiro(tm.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Saiu no mês (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Gastos no débito, Pix e afins</div></div>`;
   html += `<div class="resumo"><div class="rotulo">Sobrou no mês (R$)</div><div class="valor ${tm.sobrou < 0 ? "negativo" : "positivo"}">${dinheiro(tm.sobrou, "BRL")}</div><div class="detalhe">Entradas menos saídas</div></div>`;
+  const devedor = dados().cartoes.filter(k => visao === "Todos" || (k.dono || "Lucas") === visao)
+    .reduce((s, k) => s + saldoDevedor(k), 0);
+  html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Saldo devedor dos cartões</div></div>`;
+  const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false &&
+    (visao === "Todos" || (c.dono || "Lucas") === visao)).reduce((s, c) => s + (Number(c.valor) || 0), 0);
+  html += `<div class="resumo"><div class="rotulo">Assinaturas por mês (R$)</div><div class="valor">${dinheiro(assin, "BRL")}</div><div class="detalhe">Streaming e assinaturas ativas</div></div>`;
+  const dividas = compromissos().filter(c => c.tipo === "divida" &&
+    (visao === "Todos" || (c.dono || "Lucas") === visao)).reduce((s, c) => s + (Number(c.totalDevido) || 0), 0);
+  html += `<div class="resumo"><div class="rotulo">Dívidas / acordos (R$)</div><div class="valor negativo">${dinheiro(dividas, "BRL")}</div><div class="detalhe">Total ainda devido</div></div>`;
   $("resumo-cards").innerHTML = html;
 }
 
@@ -167,6 +223,14 @@ function listaCartoes() {
   }
   $("lista-cartoes").innerHTML = cartoes.map(k => {
     const conta = dados().contas.find(c => c.id === k.contaId);
+    const faturas = faturasDoCartao(k).filter(f => f.falta > 0.004 || f.mes >= mesAtual());
+    const linhas = faturas.map(f => `
+      <div class="item">
+        <div><span class="nome">Fatura de ${mesBR(f.mes)}</span>
+        <small>vence dia ${esc(k.vencimento)} · total ${dinheiro(f.total, "BRL")}${f.pago ? " · já pago " + dinheiro(f.pago, "BRL") : ""}</small></div>
+        <div class="direita"><span class="saldo ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
+        ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : ""}</div>
+      </div>`).join("");
     return `
     <div class="item">
       <div>
@@ -174,12 +238,16 @@ function listaCartoes() {
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
       </div>
       <div class="direita">
-        ${k.limite ? `<span class="saldo">${dinheiro(k.limite, conta ? conta.moeda : "BRL")}</span><small>limite</small>` : ""}
+        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite " + dinheiro(k.limite, "BRL") : ""}</small>
         <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
-    </div>`;
+    </div>${linhas}`;
   }).join("");
   document.querySelectorAll("[data-cartao]").forEach(b => b.onclick = () => abrirCartao(b.dataset.cartao));
+  document.querySelectorAll("[data-pagar]").forEach(b => b.onclick = () => {
+    const [cartaoId, mes, falta] = b.dataset.pagar.split("|");
+    abrirPagamento(cartaoId, mes, Number(falta));
+  });
 }
 
 let cartaoEditando = null;
@@ -221,6 +289,10 @@ $("dk-salvar").onclick = () => {
   redesenhar();
 };
 $("dk-excluir").onclick = () => {
+  if (lancamentos().some(l => l.cartaoId === cartaoEditando)) {
+    alert("Este cartão tem compras ou pagamentos lançados. Exclua esses lançamentos antes.");
+    return;
+  }
   const k = dados().cartoes.find(x => x.id === cartaoEditando);
   if (!k || !confirm("Excluir o cartão " + k.nome + "?")) return;
   dados().cartoes = dados().cartoes.filter(x => x.id !== k.id);
@@ -230,12 +302,42 @@ $("dk-excluir").onclick = () => {
 };
 
 
-// ---- Lançamentos (Etapa 2) ----
+
+// ---- Pagamento de fatura ----
+let pagAtual = null;
+function abrirPagamento(cartaoId, mes, falta) {
+  pagAtual = { cartaoId, faturaMes: mes };
+  const cartao = cartaoPorId(cartaoId);
+  $("dp-titulo").textContent = `Pagar fatura de ${mesBR(mes)} — ${cartao ? cartao.nome : ""}`;
+  $("dp-data").value = hoje();
+  $("dp-valor").value = falta ? falta.toFixed(2) : "";
+  $("dp-conta").innerHTML = dados().contas.map(c =>
+    `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(c.moeda)})</option>`).join("");
+  if (cartao && cartao.contaId) $("dp-conta").value = cartao.contaId;
+  $("dlg-pagamento").showModal();
+}
+$("dp-cancelar").onclick = () => $("dlg-pagamento").close();
+$("dp-salvar").onclick = () => {
+  const valor = Number($("dp-valor").value);
+  if (!(valor > 0) || !pagAtual) { alert("Informe o valor pago."); return; }
+  if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+  dados().lancamentos.push({
+    id: uid(), tipo: "pagamento", data: $("dp-data").value || hoje(),
+    descricao: "Pagamento de fatura " + mesBR(pagAtual.faturaMes), valor,
+    contaId: $("dp-conta").value, cartaoId: pagAtual.cartaoId,
+    faturaMes: pagAtual.faturaMes, dono: (cartaoPorId(pagAtual.cartaoId) || {}).dono || "Lucas"
+  });
+  window.fb.salvarDados();
+  $("dlg-pagamento").close();
+  redesenhar();
+};
+
+// ---- Lançamentos ----
 const CATEGORIAS = {
   saida: ["Mercado", "Alimentação", "Moradia", "Contas e boletos", "Transporte", "Saúde", "Lazer", "Assinaturas", "Compras", "Educação", "Outros"],
   entrada: ["Salário", "Vale / benefício", "Extra", "Reembolso", "Venda", "Outros"]
 };
-const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", outro: "Outro" };
+const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
 $("filtro-mes").onchange = () => listaLancamentos();
 
@@ -257,9 +359,15 @@ function listaLancamentos() {
     const conta = contaPorId(l.contaId);
     const destino = contaPorId(l.destinoId);
     const moeda = conta ? conta.moeda : "BRL";
-    const sinal = l.tipo === "entrada" ? "+" : l.tipo === "saida" ? "−" : "⇄";
+    const sinal = l.tipo === "entrada" ? "+" : (l.tipo === "saida" || l.tipo === "pagamento") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
     const classe = l.tipo === "entrada" ? "positivo" : l.tipo === "saida" ? "negativo" : "";
-    const detalhe = l.tipo === "transferencia"
+    const detalhe = l.tipo === "pagamento"
+      ? `fatura de ${mesBR(l.faturaMes)} · saiu de ${esc(conta ? conta.nome : "?")}`
+      : l.tipo === "detalhe"
+      ? `${esc(l.categoria || "Assinatura")} · já dentro de outra fatura (só detalhe)`
+      : l.forma === "credito"
+      ? `${esc(l.categoria || "")} · crédito ${esc((cartaoPorId(l.cartaoId) || {}).nome || "")}${Number(l.parcelas) > 1 ? ` · ${esc(l.parcelas)}x de ${dinheiro(l.valorParcela, "BRL")}` : ""} · fatura de ${mesBR(parcelasDoLancamento(l)[0]?.mes || "")}`
+      : l.tipo === "transferencia"
       ? `${esc(conta ? conta.nome : "?")} → ${esc(destino ? destino.nome : "?")}`
       : `${esc(l.categoria || "")} · ${esc(conta ? conta.nome : "?")}${l.tipo === "saida" && l.forma ? " · " + esc(FORMAS[l.forma] || l.forma) : ""}${l.tipo === "entrada" && l.origem ? " · origem: " + esc(l.origem) : ""}`;
     return `
@@ -278,6 +386,12 @@ function listaLancamentos() {
 }
 
 let lancEditando = null;
+let lancCompromissoId = "";
+function recalcularParcela() {
+  const n = Math.max(1, Number($("dl-parcelas").value) || 1);
+  const total = Number($("dl-valor").value) || 0;
+  if (total > 0) $("dl-valor-parcela").value = (total / n).toFixed(2);
+}
 function ajustarFormularioLanc() {
   const tipo = $("dl-tipo").value;
   $("dl-categoria-box").hidden = tipo === "transferencia";
@@ -285,6 +399,9 @@ function ajustarFormularioLanc() {
   $("dl-forma-box").hidden = tipo !== "saida";
   $("dl-origem-box").hidden = tipo !== "entrada";
   $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem" : "Conta";
+  const credito = tipo === "saida" && $("dl-forma").value === "credito";
+  $("dl-credito-box").hidden = !credito;
+  $("dl-credito-ajuda").hidden = !credito;
   if (tipo !== "transferencia") {
     const atual = $("dl-categoria").value;
     $("dl-categoria").innerHTML = CATEGORIAS[tipo].map(c => `<option>${esc(c)}</option>`).join("");
@@ -292,6 +409,7 @@ function ajustarFormularioLanc() {
   }
 }
 $("dl-tipo").onchange = ajustarFormularioLanc;
+$("dl-forma").onchange = ajustarFormularioLanc;
 function abrirLancamento(id) {
   lancEditando = id || null;
   const l = lancamentos().find(x => x.id === id) || {};
@@ -306,6 +424,14 @@ function abrirLancamento(id) {
   if (l.contaId) $("dl-conta").value = l.contaId;
   if (l.destinoId) $("dl-destino").value = l.destinoId;
   $("dl-forma").value = l.forma || "pix";
+  $("dl-cartao").innerHTML = dados().cartoes.map(k =>
+    `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("");
+  if (l.cartaoId) $("dl-cartao").value = l.cartaoId;
+  $("dl-parcelas").value = l.parcelas || 1;
+  $("dl-valor-parcela").value = l.valorParcela ?? "";
+  $("dl-fatura-inicio").value = l.faturaInicio || "";
+  $("dl-valor").oninput = recalcularParcela;
+  $("dl-parcelas").oninput = recalcularParcela;
   $("dl-dono").value = l.dono || "Lucas";
   $("dl-origem").value = l.origem || "";
   $("dl-obs").value = l.obs || "";
@@ -325,6 +451,10 @@ $("dl-salvar").onclick = () => {
   if (tipo === "transferencia" && $("dl-conta").value === $("dl-destino").value) {
     alert("A conta de destino precisa ser diferente da de origem."); return;
   }
+  if (tipo === "saida" && $("dl-forma").value === "credito" && !$("dl-cartao").value) {
+    alert("Cadastre um cartão primeiro para lançar no crédito."); return;
+  }
+  const anterior = lancamentos().find(x => x.id === lancEditando) || {};
   const lanc = {
     id: lancEditando || uid(), tipo,
     data: $("dl-data").value || hoje(), descricao, valor,
@@ -332,12 +462,26 @@ $("dl-salvar").onclick = () => {
     contaId: $("dl-conta").value,
     destinoId: tipo === "transferencia" ? $("dl-destino").value : "",
     forma: tipo === "saida" ? $("dl-forma").value : "",
+    cartaoId: tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
+    parcelas: tipo === "saida" && $("dl-forma").value === "credito" ? Math.max(1, Number($("dl-parcelas").value) || 1) : 1,
+    valorParcela: tipo === "saida" && $("dl-forma").value === "credito"
+      ? (Number($("dl-valor-parcela").value) || valor / Math.max(1, Number($("dl-parcelas").value) || 1)) : 0,
+    faturaInicio: tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-fatura-inicio").value : "",
+    compromissoId: lancCompromissoId || anterior.compromissoId || "",
     origem: tipo === "entrada" ? $("dl-origem").value.trim() : "",
     dono: $("dl-dono").value, obs: $("dl-obs").value.trim()
   };
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
   const i = dados().lancamentos.findIndex(x => x.id === lanc.id);
   if (i >= 0) dados().lancamentos[i] = lanc; else dados().lancamentos.push(lanc);
+  if (lanc.compromissoId && !lancEditando) {
+    const comp = compromissos().find(c => c.id === lanc.compromissoId);
+    if (comp) {
+      if (comp.tipo === "divida") comp.totalDevido = Math.max(0, (Number(comp.totalDevido) || 0) - valor);
+      comp.ultimoPagamento = lanc.data;
+    }
+  }
+  lancCompromissoId = "";
   window.fb.salvarDados();
   $("dlg-lancamento").close();
   redesenhar();
@@ -351,11 +495,154 @@ $("dl-excluir").onclick = () => {
   redesenhar();
 };
 
+
+// ---- Boletos, dívidas e assinaturas ----
+const TIPOS_COMP = { boleto: "Boleto / conta", divida: "Dívida / acordo", assinatura: "Assinatura" };
+function listaCompromissos() {
+  $("novo-compromisso").disabled = !podeEditar();
+  const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false);
+  $("resumo-assinaturas").textContent = assin.length
+    ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura).`
+    : "Cadastre boletos, dívidas/acordos e assinaturas. Assinatura embutida em outra fatura entra só no detalhe, sem contar duas vezes.";
+  if (!compromissos().length) {
+    $("lista-compromissos").innerHTML = `<p class="vazio">Nada aqui ainda. Exemplos: luz, telefone, acordo do Serasa, Netflix na fatura da Vivo.</p>`;
+    return;
+  }
+  const ordem = { boleto: 0, divida: 1, assinatura: 2 };
+  $("lista-compromissos").innerHTML = [...compromissos()]
+    .sort((a, b) => (ordem[a.tipo] - ordem[b.tipo]) || (Number(a.dia) || 99) - (Number(b.dia) || 99))
+    .map(c => {
+      const onde = c.onde === "cartao" ? "cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
+        : c.onde === "embutido" ? "embutido em outra fatura"
+        : "conta " + ((contaPorId(c.contaId) || {}).nome || "");
+      return `
+    <div class="item">
+      <div>
+        <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(TIPOS_COMP[c.tipo] || c.tipo)}</span><span class="chip">${esc(c.dono || "Lucas")}</span>
+        <small>${c.dia ? "dia " + esc(c.dia) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
+      </div>
+      <div class="direita">
+        <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
+        <button class="editar" data-comp-pagar="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>${c.onde === "embutido" ? "Detalhar" : "Registrar pagamento"}</button>
+        <button class="editar" data-comp="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+      </div>
+    </div>`;
+    }).join("");
+  document.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => abrirCompromisso(b.dataset.comp));
+  document.querySelectorAll("[data-comp-pagar]").forEach(b => b.onclick = () => registrarCompromisso(b.dataset.compPagar));
+}
+function registrarCompromisso(id) {
+  const c = compromissos().find(x => x.id === id);
+  if (!c) return;
+  if (c.onde === "embutido") {
+    if (!confirm(`Detalhar ${c.nome} (${dinheiro(c.valor, "BRL")}) como já dentro de outra fatura? Não mexe no saldo nem conta como gasto novo.`)) return;
+    if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+    dados().lancamentos.push({
+      id: uid(), tipo: "detalhe", data: hoje(), descricao: c.nome, valor: Number(c.valor) || 0,
+      categoria: "Assinaturas", contaId: "", dono: c.dono || "Lucas", compromissoId: c.id,
+      obs: c.obs || "embutido em outra fatura"
+    });
+    c.ultimoPagamento = hoje();
+    window.fb.salvarDados(); redesenhar(); return;
+  }
+  lancCompromissoId = c.id;
+  abrirLancamento(null);
+  $("dl-descricao").value = c.nome;
+  $("dl-valor").value = c.valor ?? "";
+  $("dl-categoria").value = c.tipo === "assinatura" ? "Assinaturas" : c.tipo === "divida" ? "Outros" : "Contas e boletos";
+  $("dl-dono").value = c.dono || "Lucas";
+  if (c.onde === "cartao") {
+    $("dl-forma").value = "credito";
+    if (c.cartaoId) $("dl-cartao").value = c.cartaoId;
+    $("dl-parcelas").value = 1; recalcularParcela();
+  } else {
+    $("dl-forma").value = "pix";
+    if (c.contaId) $("dl-conta").value = c.contaId;
+  }
+  ajustarFormularioLanc();
+}
+let compEditando = null;
+function ajustarFormularioComp() {
+  $("dc-total-box").hidden = $("dc-tipo").value !== "divida";
+  $("dc-conta-box").hidden = $("dc-onde").value !== "conta";
+  $("dc-cartao-box").hidden = $("dc-onde").value !== "cartao";
+}
+$("dc-tipo").onchange = ajustarFormularioComp;
+$("dc-onde").onchange = ajustarFormularioComp;
+function abrirCompromisso(id) {
+  compEditando = id || null;
+  const c = compromissos().find(x => x.id === id) || {};
+  $("dc-titulo").textContent = id ? "Editar" : "Novo boleto, dívida ou assinatura";
+  $("dc-tipo").value = c.tipo || "boleto";
+  $("dc-nome").value = c.nome || "";
+  $("dc-valor").value = c.valor ?? "";
+  $("dc-dia").value = c.dia ?? "";
+  $("dc-onde").value = c.onde || "conta";
+  $("dc-conta").innerHTML = dados().contas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
+  $("dc-cartao").innerHTML = dados().cartoes.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
+  if (c.contaId) $("dc-conta").value = c.contaId;
+  if (c.cartaoId) $("dc-cartao").value = c.cartaoId;
+  $("dc-total").value = c.totalDevido ?? "";
+  $("dc-dono").value = c.dono || "Lucas";
+  $("dc-obs").value = c.obs || "";
+  ajustarFormularioComp();
+  $("dc-excluir").hidden = !id;
+  $("dlg-compromisso").showModal();
+}
+$("novo-compromisso").onclick = () => abrirCompromisso(null);
+$("dc-cancelar").onclick = () => $("dlg-compromisso").close();
+$("dc-salvar").onclick = () => {
+  const nome = $("dc-nome").value.trim();
+  if (!nome) { alert("Dê um nome."); return; }
+  const anterior = compromissos().find(x => x.id === compEditando) || {};
+  const c = {
+    ...anterior, id: compEditando || uid(), tipo: $("dc-tipo").value, nome,
+    valor: Number($("dc-valor").value) || 0, dia: Number($("dc-dia").value) || "",
+    onde: $("dc-onde").value, contaId: $("dc-conta").value || "", cartaoId: $("dc-cartao").value || "",
+    totalDevido: Number($("dc-total").value) || 0, dono: $("dc-dono").value,
+    obs: $("dc-obs").value.trim(), ativo: true
+  };
+  if (!Array.isArray(dados().compromissos)) dados().compromissos = [];
+  const i = dados().compromissos.findIndex(x => x.id === c.id);
+  if (i >= 0) dados().compromissos[i] = c; else dados().compromissos.push(c);
+  window.fb.salvarDados();
+  $("dlg-compromisso").close();
+  redesenhar();
+};
+$("dc-excluir").onclick = () => {
+  const c = compromissos().find(x => x.id === compEditando);
+  if (!c || !confirm("Excluir " + c.nome + "? Os lançamentos já feitos continuam.")) return;
+  dados().compromissos = compromissos().filter(x => x.id !== c.id);
+  window.fb.salvarDados();
+  $("dlg-compromisso").close();
+  redesenhar();
+};
+
+// ---- Compartilhar com a Emily ----
+function listaMembros() {
+  const espaco = window.fb.espaco;
+  const membros = (espaco && espaco.membrosEmails) || [];
+  $("lista-membros").innerHTML = membros.length
+    ? membros.map(e => `<div class="item"><div><span class="nome">${esc(e)}</span><small>${e === (espaco.donoEmail || "") ? "dono do espaço" : "pode ver e lançar"}</small></div></div>`).join("")
+    : "";
+  $("convidar").disabled = !(espaco && espaco.ehDono);
+}
+$("convidar").onclick = async () => {
+  const email = $("convite-email").value.trim();
+  if (!email) { alert("Informe o e-mail."); return; }
+  try {
+    await window.fb.convidar(email);
+    $("convite-email").value = "";
+    listaMembros();
+    alert("Convite registrado. Quando ela entrar no site com esse e-mail do Google, cai neste espaço.");
+  } catch (e) { alert("Não consegui convidar: " + e.message); }
+};
+
 // ---- Backup ----
 $("exportar").onclick = () => {
   const blob = new Blob([JSON.stringify({
     exportadoEm: new Date().toISOString(),
-    contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos()
+    contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos()
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -365,7 +652,7 @@ $("exportar").onclick = () => {
 };
 
 // ---- Estado geral ----
-function redesenhar() { painel(); listaContas(); listaLancamentos(); listaCartoes(); }
+function redesenhar() { painel(); listaContas(); listaLancamentos(); listaCartoes(); listaCompromissos(); listaMembros(); }
 document.addEventListener("fb-estado", () => {
   const e = window.fb.estado;
   $("carregando").hidden = e !== "iniciando" && e !== "carregando";
