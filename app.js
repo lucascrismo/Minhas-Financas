@@ -1132,37 +1132,69 @@ $("dpx-salvar").onclick = () => {
   $("dlg-pix-credito").close();
   redesenhar();
 };
+function periodoCompromissos() {
+  const tipo = $("comp-periodo-tipo") ? $("comp-periodo-tipo").value : "mes";
+  $("comp-mes-box").hidden = tipo !== "mes-especifico";
+  $("comp-ano-box").hidden = tipo !== "ano";
+  $("comp-inicio-box").hidden = tipo !== "intervalo";
+  $("comp-fim-box").hidden = tipo !== "intervalo";
+  if (!$("comp-mes").value) $("comp-mes").value = mesAtual();
+  if (!$("comp-ano").value) $("comp-ano").value = hoje().slice(0, 4);
+  if (!$("comp-inicio").value) $("comp-inicio").value = mesAtual() + "-01";
+  if (!$("comp-fim").value) $("comp-fim").value = hoje();
+  // meses cobertos pelo periodo (compromisso mensal cai uma vez por mes)
+  if (tipo === "ano") return { meses: 12, rotulo: "em " + $("comp-ano").value };
+  if (tipo === "intervalo") {
+    const ini = $("comp-inicio").value, fim = $("comp-fim").value;
+    const meses = Math.max(1, (Number(fim.slice(0, 4)) - Number(ini.slice(0, 4))) * 12 + Number(fim.slice(5, 7)) - Number(ini.slice(5, 7)) + 1);
+    return { meses, rotulo: `de ${dataBR(ini)} a ${dataBR(fim)}` };
+  }
+  if (tipo === "todos") return { meses: 1, rotulo: "por mês (cadastro atual)" };
+  const m = tipo === "mes-especifico" ? $("comp-mes").value : mesAtual();
+  return { meses: 1, rotulo: "em " + mesBR(m) };
+}
+["comp-periodo-tipo", "comp-mes", "comp-ano", "comp-inicio", "comp-fim"].forEach(id => {
+  const e = $(id); if (e) e.onchange = () => listaCompromissos();
+});
 function listaCompromissos() {
   $("novo-compromisso").disabled = !podeEditar();
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false);
   $("resumo-assinaturas").textContent = assin.length
-    ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura).`
-    : "Cadastre boletos, dívidas/acordos e assinaturas. Assinatura embutida em outra fatura entra só no detalhe, sem contar duas vezes.";
+    ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura). Cartão de crédito não entra aqui: ele tem a aba Cartões.`
+    : "Cadastre contas da casa (água, luz, telefone, faculdade), acordos e assinaturas. Cartão de crédito não entra aqui: ele tem a aba Cartões.";
   listaPixCredito();
-  if (!compromissos().length) {
-    $("lista-compromissos").innerHTML = `<p class="vazio">Nada aqui ainda. Exemplos: luz, telefone, acordo do Serasa, Netflix na fatura da Vivo.</p>`;
-    return;
-  }
-  const ordem = { boleto: 0, divida: 1, assinatura: 2 };
-  $("lista-compromissos").innerHTML = [...compromissos()]
-    .sort((a, b) => (ordem[a.tipo] - ordem[b.tipo]) || (Number(a.dia) || 99) - (Number(b.dia) || 99))
-    .map(c => {
-      const onde = c.onde === "cartao" ? "cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
+  const periodoC = periodoCompromissos();
+  const secoes = [
+    ["boleto", "Contas e boletos (água, luz, telefone, faculdade…)"],
+    ["divida", "Dívidas e acordos"],
+    ["assinatura", "Assinaturas e streamings"]
+  ];
+  let totalPeriodo = 0;
+  const html = secoes.map(([tipo, titulo]) => {
+    const itens = compromissos().filter(c => c.tipo === tipo)
+      .sort((a, b) => (Number(a.dia) || 99) - (Number(b.dia) || 99) || String(a.nome).localeCompare(String(b.nome)));
+    const subtotal = itens.reduce((s, c) => s + (Number(c.valor) || 0), 0) * periodoC.meses;
+    totalPeriodo += subtotal;
+    const linhas = itens.length ? itens.map(c => {
+      const onde = c.onde === "cartao" ? "cobra no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
         : c.onde === "embutido" ? "embutido em " + (c.embutidoEm || "outra fatura")
         : "conta " + ((contaPorId(c.contaId) || {}).nome || "");
-      return `
-    <div class="coluna-cartao"><div class="item">
-      <div>
-        <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(TIPOS_COMP[c.tipo] || c.tipo)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
-        <small>${c.dia ? "dia " + esc(c.dia) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
-      </div>
-      <div class="direita">
-        <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
-        <button class="editar" data-comp-pagar="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>${c.onde === "embutido" ? "Detalhar" : "Registrar pagamento"}</button>
-        <button class="editar" data-comp="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
-      </div>
-    </div>`;
-    }).join("");
+      return `<div class="lanc-linha"><div class="item">
+        <div>
+          <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
+          <small>${c.dia ? "vence dia " + esc(c.dia) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
+        </div>
+        <div class="direita">
+          <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
+          <button class="editar" data-comp-pagar="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>${c.onde === "embutido" ? "Detalhar" : "Registrar pagamento"}</button>
+          <button class="editar" data-comp="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+        </div>
+      </div></div>`;
+    }).join("") : `<p class="vazio">Nada nesta seção ainda.</p>`;
+    return `<h3 class="secao-comp">${titulo} · ${dinheiro(subtotal, "BRL")} ${esc(periodoC.rotulo)}</h3>${linhas}`;
+  }).join("");
+  $("lista-compromissos").innerHTML = html;
+  $("comp-resumo-periodo").textContent = `Total previsto ${periodoC.rotulo}: ${dinheiro(totalPeriodo, "BRL")}`;
   document.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => abrirCompromisso(b.dataset.comp));
   document.querySelectorAll("[data-comp-pagar]").forEach(b => b.onclick = () => registrarCompromisso(b.dataset.compPagar));
 }

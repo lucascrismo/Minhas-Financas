@@ -113,6 +113,20 @@
           <button class="btn" id="novo-compromisso">+ Novo</button>
         </div>
         <p class="vazio" id="resumo-assinaturas"></p>
+        <div class="filtros">
+          <label>Período <select id="comp-periodo-tipo">
+            <option value="mes" selected>Este mês</option>
+            <option value="mes-especifico">Um mês</option>
+            <option value="ano">Um ano</option>
+            <option value="intervalo">Intervalo de dias</option>
+            <option value="todos">Todo o histórico</option>
+          </select></label>
+          <label id="comp-mes-box" hidden>Mês <input type="month" id="comp-mes"></label>
+          <label id="comp-ano-box" hidden>Ano <input type="number" id="comp-ano" min="2020" max="2100" step="1"></label>
+          <label id="comp-inicio-box" hidden>De <input type="date" id="comp-inicio"></label>
+          <label id="comp-fim-box" hidden>Até <input type="date" id="comp-fim"></label>
+          <span class="vazio" id="comp-resumo-periodo"></span>
+        </div>
         <div id="lista-compromissos"></div>
         <h3>Pix no crédito (parcelado)</h3>
         <div id="lista-pix-credito"></div>
@@ -472,7 +486,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 <script type="module" src="firebase.js?v=34&x=15"></script>
 </body>
 </html>
