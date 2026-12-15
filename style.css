@@ -47,3 +47,8 @@ dialog input,dialog select{display:block;width:100%;margin-top:5px;padding:11px;
 .grade2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .acoes{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
 @media (max-width:560px){.grade2{grid-template-columns:1fr}.item{align-items:flex-start}}
+
+.filtros{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
+.filtros input{padding:9px;border:1px solid var(--borda);border-radius:10px;font-size:1rem}
+.positivo{color:var(--verde)}
+.negativo{color:var(--perigo)}

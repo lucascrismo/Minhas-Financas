@@ -25,7 +25,7 @@ const db = initializeFirestore(app, {
 // estado: iniciando | sem-login | carregando | ok | erro
 window.fb = {
   usuario: null, estado: "iniciando", erro: "",
-  espaco: null, dados: { contas: [], cartoes: [] }, podeEditar: false,
+  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [] }, podeEditar: false,
   entrar: entrarGoogle, sair, salvarDados
 };
 const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
@@ -82,7 +82,7 @@ async function abrirEspaco(user) {
       atualizadoEm: serverTimestamp()
     });
     await setDoc(doc(db, "espacos", espacoRef.id, "dados", "principal"),
-      { contas: [], cartoes: [], atualizadoEm: serverTimestamp() });
+      { contas: [], cartoes: [], lancamentos: [], atualizadoEm: serverTimestamp() });
     window.fb.espaco = { id: espacoRef.id, dono: user.uid, nome: "Minhas finanças" };
     window.fb.podeEditar = true;
   } else {
@@ -98,7 +98,8 @@ async function abrirEspaco(user) {
     const d = s.exists() ? s.data() : {};
     window.fb.dados = {
       contas: Array.isArray(d.contas) ? d.contas : [],
-      cartoes: Array.isArray(d.cartoes) ? d.cartoes : []
+      cartoes: Array.isArray(d.cartoes) ? d.cartoes : [],
+      lancamentos: Array.isArray(d.lancamentos) ? d.lancamentos : []
     };
     window.fb.estado = "ok";
     status("Salvo ✓");
@@ -119,6 +120,7 @@ function salvarDados() {
       await setDoc(doc(db, "espacos", window.fb.espaco.id, "dados", "principal"), {
         contas: window.fb.dados.contas,
         cartoes: window.fb.dados.cartoes,
+        lancamentos: window.fb.dados.lancamentos,
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -135,7 +137,7 @@ onAuthStateChanged(auth, async (user) => {
     if (pararEscuta) pararEscuta();
     window.fb.estado = "sem-login";
     window.fb.espaco = null;
-    window.fb.dados = { contas: [], cartoes: [] };
+    window.fb.dados = { contas: [], cartoes: [], lancamentos: [] };
     avisar();
     return;
   }
