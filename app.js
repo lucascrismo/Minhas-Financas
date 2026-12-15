@@ -191,6 +191,19 @@ $("btn-entrar").onclick = () => window.fb.entrar();
 // ---- Painel ----
 $("visao").onchange = () => painel();
 
+
+function corSugerida(nome) {
+  const n = String(nome || "").toLowerCase();
+  if (n.includes("santander")) return "#e30613";
+  if (n.includes("nubank")) return "#820ad1";
+  if (n.includes("nomad")) return "#f5c518";
+  return "#0b6e4f";
+}
+function adiantamentoTotal(k) {
+  // Tudo que entrou como crédito extra: o que já abateu faturas + o que ainda sobra.
+  const fs = faturasDoCartao(k);
+  return fs.reduce((s, f) => s + (f.abatido || 0), 0) + creditoExtraRestante(k);
+}
 function disponivelExibido(k) {
   if (k.limiteDisponivel != null) return Math.max(0, limiteDisponivelAtual(k));
   return Math.max(0, (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k));
@@ -203,14 +216,17 @@ function graficoCartoes(visao) {
   }
   $("grafico-cartoes").innerHTML = cartoes.map(k => {
     const limite = Number(k.limite) || 0;
+    const adiantamento = adiantamentoTotal(k);
+    const totalComAdiantamento = limite + adiantamento;
     const restante = disponivelExibido(k);
-    const usado = Math.max(0, limite - restante);
-    const pctUsado = limite > 0 ? Math.min(100, usado / limite * 100) : 0;
-    const pctRestante = limite > 0 ? Math.max(0, 100 - pctUsado) : 0;
+    const usado = Math.max(0, totalComAdiantamento - restante);
+    const cor = k.cor || corSugerida(k.nome);
+    const pctUsado = totalComAdiantamento > 0 ? Math.min(100, usado / totalComAdiantamento * 100) : 0;
+    const pctRestante = totalComAdiantamento > 0 ? Math.max(0, 100 - pctUsado) : 0;
     return `<div class="barra-limite">
-      <div class="cabeca"><span>${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></span><span>limite ${dinheiro(limite, "BRL")}</span></div>
-      <div class="trilho"><div class="usado" style="width:${pctUsado.toFixed(1)}%"></div><div class="restante" style="width:${pctRestante.toFixed(1)}%"></div></div>
-      <div class="legenda"><span>utilizado ${dinheiro(usado, "BRL")} (${pctUsado.toFixed(0)}%)</span><span>restante ${dinheiro(restante, "BRL")}</span></div>
+      <div class="cabeca"><span>${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></span><span>limite total ${dinheiro(limite, "BRL")}${adiantamento > 0.004 ? ` · com adiantamento ${dinheiro(totalComAdiantamento, "BRL")}` : ""}</span></div>
+      <div class="trilho"><div class="usado" style="width:${pctUsado.toFixed(1)}%;background:${esc(cor)}"></div><div class="restante" style="width:${pctRestante.toFixed(1)}%;background:color-mix(in srgb, ${esc(cor)} 22%, white)"></div></div>
+      <div class="legenda"><span>utilizado ${dinheiro(usado, "BRL")} (${pctUsado.toFixed(0)}%)</span><span>disponível ${dinheiro(restante, "BRL")}</span></div>
     </div>`;
   }).join("");
 }
@@ -377,6 +393,7 @@ function abrirCartao(id) {
   $("dk-vencimento").value = k.vencimento ?? "";
   $("dk-limite").value = k.limite ?? "";
   $("dk-extra").value = k.creditoExtra ?? "";
+  $("dk-cor").value = k.cor || corSugerida(k.nome);
   $("dk-disponivel").value = k.limiteDisponivel ?? "";
   $("dk-disponivel").oninput = () => { disponivelEditado = true; };
   preencherDonos(); $("dk-dono").value = donoNormalizado(k.dono);
@@ -396,7 +413,7 @@ $("dk-salvar").onclick = () => {
   const cartao = {
     id: cartaoEditando || uid(), nome,
     contaId: $("dk-conta").value, fechamento, vencimento,
-    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0, limiteDisponivel: $("dk-disponivel").value === "" ? null : Number($("dk-disponivel").value),
+    limite: Number($("dk-limite").value) || 0, cor: $("dk-cor").value || corSugerida($("dk-nome").value), creditoExtra: Number($("dk-extra").value) || 0, limiteDisponivel: $("dk-disponivel").value === "" ? null : Number($("dk-disponivel").value),
     dono: $("dk-dono").value, obs: $("dk-obs").value.trim()
   };
   const anteriorCartao = dados().cartoes.find(x => x.id === cartao.id) || {};

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <header class="topo">
@@ -205,6 +205,9 @@
     <input id="dk-extra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
   <p class="vazio">Se você pagou a fatura adiantado e o cartão ficou com saldo positivo, informe aqui: o crédito extra abate as próximas faturas, da mais antiga pra mais nova, e aumenta o limite disponível.</p>
+  <label>Cor da barra no painel
+    <input id="dk-cor" type="color" value="#0b6e4f">
+  </label>
   <label>Observação
     <input id="dk-obs" placeholder="Ex.: cartão principal, adicional…">
   </label>
@@ -368,7 +371,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>
