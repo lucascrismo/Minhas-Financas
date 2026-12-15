@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <header class="topo">
@@ -34,7 +34,21 @@
     </nav>
 
     <section id="aba-painel">
-      <div class="filtros"><label>Visão <select id="visao"><option value="Todos">Todos somados</option></select></label></div>
+      <div class="filtros">
+        <label>Visão <select id="visao"><option value="Todos">Todos somados</option></select></label>
+        <label>Período <select id="periodo-tipo">
+          <option value="mes" selected>Este mês</option>
+          <option value="mes-especifico">Um mês</option>
+          <option value="ano">Um ano</option>
+          <option value="intervalo">Intervalo de dias</option>
+          <option value="todos">Todo o histórico</option>
+        </select></label>
+        <label id="periodo-mes-box" hidden>Mês <input type="month" id="periodo-mes"></label>
+        <label id="periodo-ano-box" hidden>Ano <input type="number" id="periodo-ano" min="2020" max="2100" step="1"></label>
+        <label id="periodo-inicio-box" hidden>De <input type="date" id="periodo-inicio"></label>
+        <label id="periodo-fim-box" hidden>Até <input type="date" id="periodo-fim"></label>
+      </div>
+      <p class="vazio">O período vale pros cards de entrou, saiu e compras no crédito. Saldos, reservado e previsto são sempre de hoje. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
       <div class="cards" id="resumo-cards"></div>
       <div class="card">
         <h2>Limites dos cartões</h2>
@@ -160,7 +174,7 @@
       
     </select>
   </label>
-  <label><input type="checkbox" id="dc-reservado"> Saldo reservado (não entra no disponível pra gastar)</label>
+  <label class="check"><input type="checkbox" id="dc-reservado"> Saldo reservado (não entra no disponível pra gastar)</label>
   <label>Reservado para <input id="dc-reservado-para" placeholder="Ex.: viagem, emergência…"></label>
   <label>Observação
     <input id="dc-obs" placeholder="Ex.: conta do salário, vale-alimentação…">
@@ -419,7 +433,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script type="module" src="firebase.js?v=15"></script>
 </body>
 </html>

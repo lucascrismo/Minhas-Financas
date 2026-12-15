@@ -61,3 +61,6 @@ dialog input,dialog select{display:block;width:100%;margin-top:5px;padding:11px;
 .barra-limite .usado{background:var(--perigo);min-width:0}
 .barra-limite .restante{background:var(--verde);min-width:0}
 .barra-limite .legenda{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--suave);font-size:.88rem;margin-top:4px}
+
+label.check{display:flex;align-items:center;gap:10px;cursor:pointer}
+label.check input[type="checkbox"]{width:22px;height:22px;flex:0 0 auto;margin:0;accent-color:var(--verde)}
