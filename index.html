@@ -173,7 +173,7 @@
     </label>
   </div>
   <div class="grade2">
-    <label>Limite (opcional)
+    <label>Limite total do cartão (opcional)
       <input id="dk-limite" type="number" step="0.01" inputmode="decimal" placeholder="0,00">
     </label>
     <label>De quem é
@@ -184,6 +184,10 @@
       </select>
     </label>
   </div>
+  <label>Limite disponível hoje, conforme o app do banco (opcional)
+    <input id="dk-disponivel" type="number" step="0.01" inputmode="decimal" placeholder="Ex.: 15,86">
+  </label>
+  <p class="vazio">Informe o disponível que o banco mostra agora: ele vira a base e passa a se mexer sozinho — compra nova desconta, pagamento de fatura libera, e o que sobrar do crédito extra soma no disponível.</p>
   <label>Crédito extra / saldo positivo (pagamento antecipado)
     <input id="dk-extra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
@@ -263,7 +267,7 @@
     <label>Valor pago <input id="dp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
   </div>
   <label>Saiu de qual conta <select id="dp-conta"></select></label>
-  <p class="vazio">Pagar a fatura não é um gasto novo: o gasto foi a compra. Aqui só sai o dinheiro da conta escolhida.</p>
+  <p class="vazio">Pagar a fatura não é um gasto novo: o gasto foi a compra. Aqui só sai o dinheiro da conta escolhida. Se pagar mais que o valor da fatura, o que sobrar vira crédito extra automaticamente: abate as próximas faturas e soma no limite disponível.</p>
   <div class="acoes">
     <button class="btn" id="dp-salvar">Registrar pagamento</button>
     <button class="btn sec" id="dp-cancelar">Cancelar</button>
@@ -312,7 +316,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=13"></script>
 <script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>

@@ -87,6 +87,16 @@ function faturasDoCartao(cartao) {
   });
 }
 const saldoDevedor = cartao => faturasDoCartao(cartao).reduce((s, f) => s + f.falta, 0);
+function limiteDisponivelAtual(cartao) {
+  if (cartao.limiteDisponivel == null) return null;
+  if (cartao.devedorBase == null) return Number(cartao.limiteDisponivel) || 0;
+  // Base informada pelo app do banco, ajustada pelo que mudou desde então:
+  // compra nova aumenta o devedor e desconta; pagamento e crédito extra
+  // reduzem o devedor líquido / sobram como extra e liberam limite.
+  const variacaoDevedor = saldoDevedor(cartao) - (Number(cartao.devedorBase) || 0);
+  const variacaoExtra = creditoExtraRestante(cartao) - (Number(cartao.extraBase) || 0);
+  return (Number(cartao.limiteDisponivel) || 0) - variacaoDevedor + variacaoExtra;
+}
 function creditoExtraRestante(cartao) {
   const faturas = faturasDoCartao(cartao);
   if (faturas.length) return faturas[faturas.length - 1].extraRestante || 0;
@@ -251,7 +261,7 @@ function listaCartoes() {
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
       </div>
       <div class="direita">
-        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro((Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k), "BRL") : ""}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
+        <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite total " + dinheiro(k.limite, "BRL") : ""}${k.limiteDisponivel != null ? " · <strong>disponível hoje " + dinheiro(limiteDisponivelAtual(k), "BRL") + "</strong> (base do app do banco" + (k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : "") + ", ajustado por compras, pagamentos e crédito extra restante)" : ""}${k.limite ? " · disponível estimado pelos lançamentos " + dinheiro((Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k), "BRL") : ""}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
         <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
       </div>
     </div>${linhas}`;
@@ -276,6 +286,7 @@ function abrirCartao(id) {
   $("dk-vencimento").value = k.vencimento ?? "";
   $("dk-limite").value = k.limite ?? "";
   $("dk-extra").value = k.creditoExtra ?? "";
+  $("dk-disponivel").value = k.limiteDisponivel ?? "";
   $("dk-dono").value = k.dono || "Lucas";
   $("dk-obs").value = k.obs || "";
   $("dk-excluir").hidden = !id;
@@ -293,9 +304,13 @@ $("dk-salvar").onclick = () => {
   const cartao = {
     id: cartaoEditando || uid(), nome,
     contaId: $("dk-conta").value, fechamento, vencimento,
-    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0,
+    limite: Number($("dk-limite").value) || 0, creditoExtra: Number($("dk-extra").value) || 0, limiteDisponivel: $("dk-disponivel").value === "" ? null : Number($("dk-disponivel").value), limiteDisponivelData: hoje(),
     dono: $("dk-dono").value, obs: $("dk-obs").value.trim()
   };
+  if (cartao.limiteDisponivel != null) {
+    cartao.devedorBase = saldoDevedor(cartao);
+    cartao.extraBase = creditoExtraRestante(cartao);
+  }
   const i = dados().cartoes.findIndex(x => x.id === cartao.id);
   if (i >= 0) dados().cartoes[i] = cartao; else dados().cartoes.push(cartao);
   window.fb.salvarDados();
@@ -320,7 +335,7 @@ $("dk-excluir").onclick = () => {
 // ---- Pagamento de fatura ----
 let pagAtual = null;
 function abrirPagamento(cartaoId, mes, falta) {
-  pagAtual = { cartaoId, faturaMes: mes };
+  pagAtual = { cartaoId, faturaMes: mes, falta: Number(falta) || 0 };
   const cartao = cartaoPorId(cartaoId);
   $("dp-titulo").textContent = `Pagar fatura de ${mesBR(mes)} — ${cartao ? cartao.nome : ""}`;
   $("dp-data").value = hoje();
@@ -334,6 +349,10 @@ $("dp-cancelar").onclick = () => $("dlg-pagamento").close();
 $("dp-salvar").onclick = () => {
   const valor = Number($("dp-valor").value);
   if (!(valor > 0) || !pagAtual) { alert("Informe o valor pago."); return; }
+  if (valor > pagAtual.falta + 0.004) {
+    const sobra = valor - pagAtual.falta;
+    if (!confirm(`Você está pagando ${dinheiro(sobra, "BRL")} a mais que a fatura. Essa sobra vira crédito extra automaticamente, abate as próximas faturas e soma no limite disponível. Confirmar?`)) return;
+  }
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
   dados().lancamentos.push({
     id: uid(), tipo: "pagamento", data: $("dp-data").value || hoje(),
