@@ -234,6 +234,42 @@ document.querySelectorAll(".abas button").forEach(b => {
 });
 $("btn-entrar").onclick = () => window.fb.entrar();
 
+
+const CORES_CATEGORIA = { "Transporte":"#f59e0b", "Alimentação":"#ef4444", "Mercado":"#22c55e", "Moradia":"#8b5cf6", "Contas e boletos":"#06b6d4", "Saúde":"#ec4899", "Lazer":"#f97316", "Viagem":"#3b82f6", "Assinaturas":"#a855f7", "Compras":"#eab308", "Educação":"#14b8a6", "Outros":"#94a3b8" };
+function gastosPorCategoria() {
+  const mapa = {}, periodo = periodoSelecionado(), visao = $("visao").value;
+  lancamentos().forEach(l => {
+    if (!periodo.teste(l.data || "") || !naVisao(l.dono, visao)) return;
+    if (l.tipo !== "saida" && l.tipo !== "transporte_uso") return;
+    if (l.forma === "vale") return;
+    const cat = l.categoria || "Outros";
+    mapa[cat] = (mapa[cat] || 0) + (Number(l.valor) || 0);
+  });
+  return Object.entries(mapa).map(([nome, valor]) => ({ nome, valor })).sort((x, y) => y.valor - x.valor);
+}
+function renderCategorias() {
+  const caixa = $("grafico-categorias"); if (!caixa) return;
+  const cats = gastosPorCategoria();
+  const total = cats.reduce((s, c) => s + c.valor, 0);
+  if (!total) { caixa.innerHTML = '<p class="vazio">Sem gastos no período escolhido.</p>'; return; }
+  const R = 70, C = 2 * Math.PI * R; let acumulado = 0;
+  const fatias = cats.map(c => {
+    const frac = c.valor / total, cor = CORES_CATEGORIA[c.nome] || "#94a3b8";
+    const arco = `<circle cx="90" cy="90" r="${R}" fill="none" stroke="${cor}" stroke-width="34" stroke-dasharray="${(frac * C).toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-acumulado * C).toFixed(1)}" transform="rotate(-90 90 90)"/>`;
+    acumulado += frac; return arco;
+  }).join("");
+  const maior = cats[0];
+  caixa.innerHTML = `<div class="categorias-wrap">
+    <svg viewBox="0 0 180 180" class="rosca-categorias" role="img" aria-label="Gastos por categoria">${fatias}
+      <text x="90" y="84" text-anchor="middle" class="rosca-total">${dinheiro(total, "BRL")}</text>
+      <text x="90" y="104" text-anchor="middle" class="rosca-rotulo">em gastos</text></svg>
+    <div class="categorias-lista">${cats.map(c => {
+      const pct = Math.round(c.valor / total * 100), cor = CORES_CATEGORIA[c.nome] || "#94a3b8";
+      return `<div class="categoria-linha"><span class="categoria-ponto" style="background:${cor}"></span><span class="categoria-nome">${esc(c.nome)}</span><span class="categoria-barra"><i style="width:${pct}%;background:${cor}"></i></span><strong>${dinheiro(c.valor, "BRL")}</strong><span class="categoria-pct">${pct}%</span></div>`;
+    }).join("")}
+    <p class="vazio">Maior gasto do período: <strong>${esc(maior.nome)}</strong>, ${dinheiro(maior.valor, "BRL")} (${Math.round(maior.valor / total * 100)}% de tudo).</p></div></div>`;
+}
+
 // ---- Painel ----
 $("visao").onchange = () => painel();
 
@@ -664,6 +700,7 @@ function painel() {
   });
   aplicarOrdemPainel();
   graficoCartoes(visao, fimPainel);
+  renderCategorias();
 }
 
 // ---- Contas ----
