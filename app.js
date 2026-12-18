@@ -281,7 +281,7 @@ function graficoCartoes(visao, fim) {
     const circ = 2 * Math.PI * 52;
     const arco = circ * pct / 100;
     const gid = "grad-" + String(k.id).replace(/[^a-zA-Z0-9]/g, "");
-    return `<div class="pizza-cartao clicavel" data-cartao="${esc(k.id)}" title="Clique para ver os lançamentos do ${esc(k.nome)}">
+    return `<div class="pizza-cartao clicavel" data-pizza-cartao="${esc(k.id)}" title="Clique para ver os lançamentos do ${esc(k.nome)}">
       <div class="pizza-nome">${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></div>
       <svg class="pizza" viewBox="0 0 140 140" role="img" aria-label="${esc(k.nome)}: ${pct.toFixed(0)}% do limite utilizado">
         <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
@@ -304,7 +304,7 @@ function graficoCartoes(visao, fim) {
   }).join("") + `</div>`;
   const caixa = $("grafico-cartoes");
   if (caixa.querySelectorAll) caixa.querySelectorAll(".pizza-cartao").forEach(el => {
-    el.onclick = () => { if (!organizandoPainel) detalheCartao(el.dataset.cartao); };
+    el.onclick = () => { if (!organizandoPainel) detalheCartao(el.dataset.pizzaCartao); };
   });
 }
 function detalheCartao(cartaoId) {
