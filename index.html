@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <header class="topo">
@@ -168,7 +168,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 47 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 48 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 </main>
 
 <dialog id="dlg-conta">
@@ -233,6 +233,13 @@
   <div class="grade2">
     <label>Câmbio no momento (R$ por unidade) <input id="dcb-cambio" type="number" step="0.0001" min="0" inputmode="decimal" placeholder="Ex.: 5,70"></label>
     <label>Taxa (%) <input id="dcb-taxa" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 1,5"></label>
+  </div>
+  <label>Pagar com
+    <select id="dcb-pagar"><option value="saldo">Saldo em real da conta</option><option value="cartao">Cartão de crédito (parcelado)</option></select>
+  </label>
+  <div class="grade2" id="dcb-cartao-box" hidden>
+    <label>Cartão <select id="dcb-cartao"></select></label>
+    <label>Parcelas <input id="dcb-parcelas" type="number" min="1" max="24" step="1" value="1"></label>
   </div>
   <label>Data <input id="dcb-data" type="date"></label>
   <p class="vazio" id="dcb-total"></p>
@@ -427,9 +434,10 @@
     <label>Valor mensal / da parcela <input id="dcomp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label>Dia de vencimento / cobrança <input id="dcomp-dia" type="number" min="1" max="31" step="1"></label>
   </div>
-  <label>Começa a pagar em (mês/ano)
-    <input id="dcomp-mes-inicio" type="month">
-  </label>
+  <div class="grade2">
+    <label>Começa a pagar em (mês/ano) <input id="dcomp-mes-inicio" type="month"></label>
+    <label>Último mês (opcional) <input id="dcomp-mes-fim" type="month"></label>
+  </div>
   <p class="vazio">Ex.: conta de luz que vence dia 5, mas a primeira é em janeiro: escolha janeiro aqui e ela não entra nas previstas nem nas dívidas de dezembro. Deixe vazio se já vale todo mês.</p>
   <div class="grade2">
     <label>Onde cobra
@@ -496,7 +504,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=47"></script>
-<script type="module" src="firebase.js?v=47"></script>
+<script src="app.js?v=48"></script>
+<script type="module" src="firebase.js?v=48"></script>
 </body>
 </html>

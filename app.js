@@ -83,7 +83,7 @@ function saldoAtual(conta, moeda) {
   let s = inicial ? Number(inicial.saldoInicial) || 0 : 0;
   lancamentos().forEach(l => {
     if (l.tipo === "cambio" && l.contaId === conta.id) {
-      if (m === (l.moedaOrigem || "BRL")) s -= Number(l.valorOrigem) || 0;
+      if (m === (l.moedaOrigem || "BRL") && !l.pagoCartaoId) s -= Number(l.valorOrigem) || 0;
       if (m === l.moedaDestino) s += Number(l.valor) || 0;
       return;
     }
@@ -105,7 +105,7 @@ const compromissos = () => dados().compromissos || [];
 // Compromisso mensal com mes de inicio (ex.: Luz dia 5 comecando em jan/2027):
 // antes desse mes ele nao entra em previsto, dividas nem total do periodo.
 // Sem o campo (cadastro antigo), vale sempre, como antes.
-const compromissoValeNoMes = (c, mes) => !c.mesInicio || !mes || mes >= c.mesInicio;
+const compromissoValeNoMes = (c, mes) => (!c.mesInicio || !mes || mes >= c.mesInicio) && (!c.mesFim || !mes || mes <= c.mesFim);
 const compromissoJaNaFatura = (c, mes, fim) => c.onde === "cartao" && lancamentos().some(l => l.compromissoId === c.id
   && l.tipo === "saida" && l.forma === "credito" && (!fim || (l.data || "") <= fim)
   && parcelasDoLancamento(l).some(pc => pc.mes === mes));
@@ -219,7 +219,7 @@ function totaisDoMes(mes, visao) {
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
-    if (l.tipo === "cambio") saiu += Number(l.taxaValor) || 0;
+    if (l.tipo === "cambio" && !l.pagoCartaoId) saiu += Number(l.taxaValor) || 0;
     if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
   });
   return { entrou, saiu, credito, sobrou: entrou - saiu };
@@ -461,7 +461,7 @@ function saldoAte(conta, moeda, fim) {
   lancamentos().filter(l => (l.data || "") <= fim).forEach(l => {
     const v = Number(l.valor) || 0;
     if (l.tipo === "cambio" && l.contaId === conta.id) {
-      if (moeda === (l.moedaOrigem || "BRL")) s -= Number(l.valorOrigem) || 0;
+      if (moeda === (l.moedaOrigem || "BRL") && !l.pagoCartaoId) s -= Number(l.valorOrigem) || 0;
       if (moeda === l.moedaDestino) s += v;
       return;
     }
@@ -525,7 +525,7 @@ function totaisPeriodo(periodo, visao) {
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
     if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
-    if (l.tipo === "cambio") saiu += Number(l.taxaValor) || 0;
+    if (l.tipo === "cambio" && !l.pagoCartaoId) saiu += Number(l.taxaValor) || 0;
     if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
   });
   return { entrou, saiu, credito, sobrou: entrou - saiu };
@@ -1444,7 +1444,7 @@ function listaCompromissos() {
       return `<div class="lanc-linha"><div class="item">
         <div>
           <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
-          <small>${c.dia ? "vence dia " + esc(c.dia) + " · " : ""}${c.mesInicio ? "a partir de " + mesBR(c.mesInicio) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.onde === "embutido" ? " · não soma no total previsto (já está na outra fatura)" : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
+          <small>${c.dia ? "vence dia " + esc(c.dia) + " · " : ""}${c.mesInicio ? "a partir de " + mesBR(c.mesInicio) + " · " : ""}${c.mesFim ? "até " + mesBR(c.mesFim) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.onde === "embutido" ? " · não soma no total previsto (já está na outra fatura)" : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
         </div>
         <div class="direita">
           <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
@@ -1508,6 +1508,7 @@ function abrirCompromisso(id) {
   $("dcomp-valor").value = c.valor ?? "";
   $("dcomp-dia").value = c.dia ?? "";
   $("dcomp-mes-inicio").value = c.mesInicio || "";
+  $("dcomp-mes-fim").value = c.mesFim || "";
   $("dcomp-onde").value = c.onde || "conta";
   $("dcomp-conta").innerHTML = dados().contas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
   $("dcomp-cartao").innerHTML = dados().cartoes.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
@@ -1531,6 +1532,7 @@ $("dcomp-salvar").onclick = () => {
     ...anterior, id: compEditando || uid(), tipo: $("dcomp-tipo").value, nome,
     valor: Number($("dcomp-valor").value) || 0, dia: Number($("dcomp-dia").value) || "",
     mesInicio: $("dcomp-mes-inicio").value || "",
+    mesFim: $("dcomp-mes-fim").value || "",
     onde: $("dcomp-onde").value, contaId: $("dcomp-conta").value || "", cartaoId: $("dcomp-cartao").value || "",
     totalDevido: Number($("dcomp-total").value) || 0, dono: $("dcomp-dono").value,
     embutidoEm: $("dcomp-embutido-em").value.trim(), obs: $("dcomp-obs").value.trim(), ativo: true
@@ -1745,7 +1747,8 @@ function abrirCambio() {
   preencherMoedas();
   $("dlg-cambio").showModal();
 }
-$("novo-cambio").onclick = abrirCambio;
+$("novo-cambio").onclick = () => { abrirCambio(); $("dcb-cartao").innerHTML = dados().cartoes.map(k => `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join(""); $("dcb-pagar").value = "saldo"; $("dcb-cartao-box").hidden = true; };
+$("dcb-pagar").onchange = () => { $("dcb-cartao-box").hidden = $("dcb-pagar").value !== "cartao"; };
 $("dcb-cancelar").onclick = () => $("dlg-cambio").close();
 ["dcb-valor", "dcb-cambio", "dcb-taxa", "dcb-moeda"].forEach(id => { $(id).oninput = atualizarTotalCambio; $(id).onchange = atualizarTotalCambio; });
 $("dcb-salvar").onclick = () => {
@@ -1760,8 +1763,22 @@ $("dcb-salvar").onclick = () => {
     valor: c.valor, moedaDestino: $("dcb-moeda").value,
     moedaOrigem: "BRL", valorOrigem: Math.round(c.total * 100) / 100,
     cambio: c.cambio, taxaPct: c.taxaPct, taxaValor: Math.round(c.taxaValor * 100) / 100,
-    contaId: conta.id, categoria: "Câmbio", dono: donoNormalizado(conta.dono)
+    contaId: conta.id, categoria: "Câmbio", dono: donoNormalizado(conta.dono),
+    pagoCartaoId: $("dcb-pagar").value === "cartao" ? $("dcb-cartao").value : ""
   });
+  if ($("dcb-pagar").value === "cartao") {
+    const cartao = cartaoPorId($("dcb-cartao").value);
+    const parcelas = Math.max(1, Number($("dcb-parcelas").value) || 1);
+    const total = Math.round(c.total * 100) / 100;
+    dados().lancamentos.push({
+      id: uid(), tipo: "saida", forma: "credito", data: $("dcb-data").value || hoje(),
+      descricao: `Compra de ${$("dcb-moeda").value} (${conta.nome})`, categoria: "Viagem",
+      valor: total, parcelas, valorParcela: Math.round(total / parcelas * 100) / 100,
+      cartaoId: cartao ? cartao.id : "", contaId: cartao ? cartao.contaId : "",
+      faturaInicio: cartao ? faturaDaCompra(cartao, $("dcb-data").value || hoje()) : "",
+      dono: donoNormalizado(conta.dono), criadoEm: Date.now()
+    });
+  }
   window.fb.salvarDados();
   $("dlg-cambio").close();
   redesenhar();
