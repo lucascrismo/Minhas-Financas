@@ -720,7 +720,7 @@ function painel() {
   detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar pro mês que vem" : "Folga pro mês que vem", itens: previsto.itens,
     resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") + " (o salário que entrar cobre o resto)" : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
     vazio: "Nada previsto pro mês que vem ainda." };
-  html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}`,
+  html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar em " + mesBR(proxMes) + " (R$)" : "Folga em " + mesBR(proxMes) + " (R$)"}`,
     `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</span>`,
     "");
   const porMoedaReservado = {};
@@ -1978,7 +1978,7 @@ function idCard(rotulo) {
   if (r0.startsWith("compras no crédito") || r0.startsWith("compras no credito")) return "credito-periodo";
   if (r0.startsWith("contas previstas")) return "contas-previstas";
   if (r0.startsWith("dívidas") || r0.startsWith("dividas")) return "dividas-acordos";
-  if (r0.startsWith("falta completar") || r0.startsWith("folga pro")) return "falta-folga-mes-que-vem";
+  if (r0.startsWith("falta completar") || r0.startsWith("folga")) return "falta-folga-mes-que-vem";
   return rotulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/em [a-z]{3}\/\d{4}/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 }
