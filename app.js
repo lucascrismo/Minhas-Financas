@@ -722,7 +722,7 @@ function painel() {
       itens: [{ nome: "Refeição", detalhe: c.nome, valor: saldoBolso(c, "refeicao", fimPainel) },
               { nome: "Alimentação", detalhe: c.nome, valor: saldoBolso(c, "alimentacao", fimPainel) }] };
     html += card(chave, `Saldo ${esc(c.nome)} (R$)`, `<span class="positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</span>`,
-      `Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}`);
+      `Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}` + miniBarra([{nome:"Refeição",valor:saldoBolso(c,"refeicao",fimPainel),cor:"#22c55e"},{nome:"Alimentação",valor:saldoBolso(c,"alimentacao",fimPainel),cor:"#f59e0b"}]));
   }); else {
     detalhes["sodexo-vazio"] = { titulo: "Saldo Sodexo", itens: [], vazio: "Cadastre a conta Sodexo como Benefício (vale) na aba Contas, com os saldos de refeição e alimentação separados." };
     html += card("sodexo-vazio", "Saldo Sodexo (R$)", "R$ 0,00", "Cadastre a conta Sodexo como Benefício (vale) na aba Contas");
@@ -797,7 +797,7 @@ function painel() {
     : tm.credito;
   const cobradoMes = mesCred > mesAtual() ? cartoes.filter(k => naVisao(k.dono, visao)).reduce((s2, k) => s2 + faturasDoCartao(k).filter(f => f.mes === mesCred).reduce((s3, f) => s3 + Math.max(0, f.falta), 0), 0) + pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId).reduce((s2, l) => s2 + pixParcelaNoMes(l, mesCred, fimPainel), 0) : creditoMes;
   const descontoMes = Math.max(0, creditoMes - cobradoMes);
-  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado: ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}` : "");
+  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado: ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}` + miniBarra([{nome:"Será cobrado",valor:cobradoMes,cor:"#b3261e"},{nome:"Desconto",valor:descontoMes,cor:"#22c55e"}]) : "");
   const mesFat = periodoPainel.fim.slice(0, 7);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -814,7 +814,7 @@ function painel() {
   const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
   detalhes.faturas = { titulo: "Faturas Crédito em " + mesBR(mesFat), itens: itensFaturas,
     resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
-  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "");
+  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, miniBarra(cartoes.map(k=>({nome:k.nome,valor:faturasDoCartao(k).filter(f=>f.mes===mesFat).reduce((s2,f)=>s2+Math.max(0,f.falta),0),cor:k.cor||"#94a3b8"}))));
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -833,7 +833,7 @@ function painel() {
     `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(div.totalBoletos, "BRL")}` + miniBarra([{nome:"Acordos",valor:div.totalDividas,cor:"#06b6d4"},{nome:"Boletos",valor:div.totalBoletos,cor:"#eab308"}]));
   const totalContasMes = div.total + totalFaturasMes;
   detalhes["contas-mes"] = { titulo: "Contas do mês em " + mesBR(mesDiv), itens: [...div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo, valor: i.valor })), ...detalhes.faturas.itens], resumo: `Boletos/acordos ${dinheiro(div.total, "BRL")} + cartões ${dinheiro(totalFaturasMes, "BRL")} = ${dinheiro(totalContasMes, "BRL")}.` };
-  html += card("contas-mes", `Contas do mês em ${mesBR(mesDiv)} (R$)`, `<span class="negativo">${dinheiro(totalContasMes, "BRL")}</span>`, `Boletos ${dinheiro(div.total, "BRL")} · Cartões ${dinheiro(totalFaturasMes, "BRL")}`);
+  html += card("contas-mes", `Contas do mês em ${mesBR(mesDiv)} (R$)`, `<span class="negativo">${dinheiro(totalContasMes, "BRL")}</span>`, `Boletos ${dinheiro(div.total, "BRL")} · Cartões ${dinheiro(totalFaturasMes, "BRL")}` + miniBarra([{nome:"Boletos",valor:div.total,cor:"#06b6d4"},{nome:"Cartões",valor:totalFaturasMes,cor:"#b3261e"}]));
   detalhesPainelAtual = detalhes;
   $("resumo-cards").innerHTML = html;
   const caixaCards = $("resumo-cards");
