@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
 <header class="topo">
@@ -30,6 +30,7 @@
       <button data-aba="cartoes">💳 Cartões</button>
       <button data-aba="compromissos">📌 Compromissos</button>
       <button data-aba="transporte">🚌 Transporte</button>
+      <button data-aba="casa">🏡 Casa</button>
       <button data-aba="dados">⚙️ Dados</button>
     </nav>
 
@@ -155,6 +156,15 @@
       </div>
     </section>
 
+    <section id="aba-casa" hidden>
+      <div class="card">
+        <div class="linha-titulo"><h2>Casa</h2></div>
+        <p class="vazio">Planejamento da compra da casa: deixe zerado o que não se aplica. Quando um valor mensal for preenchido, ele soma nas contas previstas e nas dívidas/compromissos do mês.</p>
+        <div id="lista-casa"></div>
+        <div class="acoes"><button class="btn" id="salvar-casa">Salvar valores da casa</button></div>
+      </div>
+    </section>
+
     <section id="aba-dados" hidden>
       <div class="card">
         <h2>Dados e backup</h2>
@@ -170,7 +180,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 52 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 53 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -518,7 +528,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=52"></script>
-<script type="module" src="firebase.js?v=52"></script>
+<script src="app.js?v=53"></script>
+<script type="module" src="firebase.js?v=53"></script>
 </body>
 </html>

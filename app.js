@@ -412,6 +412,35 @@ function parseValorBR(texto) {
   if (t.includes(",")) return Number(t.replace(/\./g, "").replace(",", ".")) || 0;
   return Number(t) || 0; // "140.00" e decimal, nao 14000
 }
+
+const CASA_GRUPOS = [
+  ["Entrada e compra", ["Entrada (sinal)", "Entrada parcelada com a construtora", "Balão mensal", "Balão anual / reforço", "FGTS utilizado (referência)"]],
+  ["Financiamento Caixa (MCMV)", ["Parcela do financiamento Caixa", "Seguro habitacional (MIP/DFI)", "Taxa de administração do contrato"]],
+  ["Financiamento construtora", ["Parcela do financiamento construtora", "Correção / juros do saldo com a construtora"]],
+  ["Durante a obra", ["Juros de obra (evolução de obra)", "Taxa de evolução / vistoria"]],
+  ["Documentação", ["ITBI", "Registro em cartório", "Escritura", "Avaliação do imóvel", "Certidões e taxas"]],
+  ["Depois da entrega", ["Condomínio", "IPTU (mensalizado)", "Seguro residencial", "Mudança e instalação"]]
+];
+function itensCasa() {
+  if (!Array.isArray(dados().casa)) dados().casa = [];
+  return dados().casa;
+}
+function valorCasa(nome) {
+  const it = itensCasa().find(x => x.nome === nome);
+  return it ? Number(it.mensal) || 0 : 0;
+}
+function totalCasaMensal() {
+  return itensCasa().reduce((s, x) => s + (Number(x.mensal) || 0), 0);
+}
+function renderCasa() {
+  const caixa = $("lista-casa"); if (!caixa) return;
+  caixa.innerHTML = CASA_GRUPOS.map(([grupo, nomes]) =>
+    `<h3>${esc(grupo)}</h3>` + nomes.map(nome => {
+      const it = itensCasa().find(x => x.nome === nome) || {};
+      return `<div class="item"><div><span class="nome">${esc(nome)}</span><small>valor mensal (0 = não se aplica)</small></div><div class="direita"><input data-casa="${esc(nome)}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(it.mensal) || 0}"></div></div>`;
+    }).join("")
+  ).join("") + `<p><strong>Total mensal da casa: ${dinheiro(totalCasaMensal(), "BRL")}</strong> — soma nas contas previstas quando maior que zero.</p>`;
+}
 function previstoMes(mes, visao, fim) {
   let total = 0; const partes = []; const itens = [];
   dados().cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -428,6 +457,7 @@ function previstoMes(mes, visao, fim) {
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
       if (v > 0.004) { total += v; partes.push(`${c.nome} ${dinheiro(v, "BRL")}`); itens.push({ nome: c.nome, detalhe: (TIPOS_COMP[c.tipo] || c.tipo) + (c.dia ? " · dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : c.onde === "conta" ? " · conta " + ((contaPorId(c.contaId) || {}).nome || "") : ""), valor: v }); }
     });
+  itensCasa().forEach(x => { const v = Number(x.mensal) || 0; if (v > 0.004) { total += v; partes.push(`Casa: ${x.nome} ${dinheiro(v, "BRL")}`); itens.push({ nome: "Casa: " + x.nome, detalhe: "aba Casa", valor: v }); } });
   pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId).forEach(l => {
     const v = pixParcelaNoMes(l, mes, fim);
     if (v > 0.004) { total += v; partes.push(`Pix no crédito ${dinheiro(v, "BRL")}`); itens.push({ nome: l.descricao || "Pix no crédito", detalhe: "parcela do Pix no crédito", valor: v }); }
@@ -1068,7 +1098,7 @@ function renderPlanejamento() {
   }
 }
 function listaLancamentos() {
-  renderPlanejamento();
+  renderPlanejamento(); renderCasa();
   const semConta = !podeEditar() || !dados().contas.length;
   $("novo-lancamento").disabled = semConta;
   $("nova-receita").disabled = semConta;
@@ -1246,6 +1276,10 @@ function abrirLancamento(id, tipoInicial) {
   $("dlg-lancamento").showModal();
 }
 $("novo-lancamento").onclick = () => abrirLancamento(null, "saida");
+$("salvar-casa").onclick = () => {
+  dados().casa = [...document.querySelectorAll("[data-casa]")].map(inp => ({ nome: inp.dataset.casa, mensal: Number(inp.value) || 0 }));
+  window.fb.salvarDados(); redesenhar();
+};
 $("nova-receita").onclick = () => abrirLancamento(null, "entrada");
 $("nova-prevista").onclick = () => { $("dpv-conta").innerHTML = dados().contas.filter(c=>!contaVale(c)).map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join(""); $("dpv-data").value = hoje(); $("dlg-prevista").showModal(); };
 $("dpv-cancelar").onclick = () => $("dlg-prevista").close();
