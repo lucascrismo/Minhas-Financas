@@ -1032,7 +1032,41 @@ function periodoLancamentos() {
 }
 ["lanc-periodo-tipo", "filtro-mes", "lanc-ano", "lanc-inicio", "lanc-fim"].forEach(id => { $(id).onchange = () => listaLancamentos(); });
 
+
+function renderPlanejamento() {
+  const caixa = $("planejamento"); if (!caixa) return;
+  const previstas = lancamentos().filter(l => l.tipo === "entrada_prevista").sort((x,y)=>String(x.data).localeCompare(String(y.data)));
+  const livres = dados().contas.filter(c => !contaReservada(c) && !contaVale(c));
+  const disponivel = livres.reduce((s,c)=>s+(moedasDaConta(c).includes("BRL")?saldoAtual(c,"BRL"):0),0);
+  const proxMes = somarMes(hoje().slice(0,7),1);
+  const previsto = previstoMes(proxMes,"Todos",hoje());
+  const entradasPrevistas = previstas.filter(l=>String(l.data).slice(0,7)<=proxMes).reduce((s,l)=>s+(Number(l.valor)||0),0);
+  const falta = previsto.total - disponivel - entradasPrevistas;
+  let html = previstas.length ? previstas.map(l=>`<div class="item"><div><span class="nome">${esc(l.descricao)}</span><small>previsto ${dataBR(l.data)} · conta ${esc((contaPorId(l.contaId)||{}).nome||"?")} · ainda não entra no saldo</small></div><div class="direita"><span class="saldo">${dinheiro(l.valor,"BRL")}</span><button class="editar" data-confirmar-prevista="${esc(l.id)}">Confirmar recebimento</button><button class="editar" data-excluir-prevista="${esc(l.id)}">Excluir</button></div></div>`).join("")
+    : '<p class="vazio">Nenhuma receita prevista. Use "+ Receita prevista" quando souber o salário que vai cair.</p>';
+  html += `<p>Saldo livre hoje <strong>${dinheiro(disponivel,"BRL")}</strong> + entradas previstas <strong>${dinheiro(entradasPrevistas,"BRL")}</strong> − contas previstas de ${mesBR(proxMes)} <strong>${dinheiro(previsto.total,"BRL")}</strong> = <strong class="${falta>0?"negativo":"positivo"}">${falta>0?"faltam "+dinheiro(falta,"BRL"):"sobram "+dinheiro(-falta,"BRL")}</strong>.</p>`;
+  if (falta > 0.004) {
+    const candidatos = compromissos().filter(c=>c.tipo==="boleto"&&c.onde==="conta"&&c.ativo!==false&&compromissoValeNoMes(c,proxMes)).sort((x,y)=>(Number(y.valor)||0)-(Number(x.valor)||0));
+    if (candidatos.length) {
+      html += `<p><strong>Sugestões</strong> (só sugestão, você decide): pra cobrir a falta, dá pra pagar via Pix no cartão de crédito, jogando pra fatura seguinte:</p><ul>` +
+        candidatos.map(c=>`<li>Pagar <strong>${esc(c.nome)}</strong> (${dinheiro(c.valor,"BRL")}) no cartão no próximo mês</li>`).join("") + `</ul><p class="vazio">Quando decidir, me avisa a forma concreta de pagamento que eu lanço certinho.</p>`;
+    }
+  }
+  caixa.innerHTML = html;
+  if (caixa.querySelectorAll) {
+    caixa.querySelectorAll("[data-confirmar-prevista]").forEach(b=>b.onclick=()=>{
+      const l = lancamentos().find(x=>x.id===b.dataset.confirmarPrevista); if(!l) return;
+      l.tipo="entrada"; l.data=hoje(); l.criadoEm=Date.now(); l.categoria=l.categoria||"Salário";
+      window.fb.salvarDados(); redesenhar();
+    });
+    caixa.querySelectorAll("[data-excluir-prevista]").forEach(b=>b.onclick=()=>{
+      dados().lancamentos = lancamentos().filter(x=>x.id!==b.dataset.excluirPrevista);
+      window.fb.salvarDados(); redesenhar();
+    });
+  }
+}
 function listaLancamentos() {
+  renderPlanejamento();
   const semConta = !podeEditar() || !dados().contas.length;
   $("novo-lancamento").disabled = semConta;
   $("nova-receita").disabled = semConta;
@@ -1045,7 +1079,7 @@ function listaLancamentos() {
     : "Cadastre uma conta primeiro para lançar.";
   const lista = lancamentos()
     .map((l, i) => ({ ...l, _idx: i }))
-    .filter(l => (l.data || "") >= periodoL.inicio && (l.data || "") <= periodoL.fim)
+    .filter(l => l.tipo !== "entrada_prevista" && (l.data || "") >= periodoL.inicio && (l.data || "") <= periodoL.fim)
     .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0) || b._idx - a._idx);
   if (!lista.length) {
     $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês. Lance entradas com a origem do dinheiro e gastos no débito/Pix: o saldo da conta se mexe sozinho.</p>`;
@@ -1211,6 +1245,15 @@ function abrirLancamento(id, tipoInicial) {
 }
 $("novo-lancamento").onclick = () => abrirLancamento(null, "saida");
 $("nova-receita").onclick = () => abrirLancamento(null, "entrada");
+$("nova-prevista").onclick = () => { $("dpv-conta").innerHTML = dados().contas.filter(c=>!contaVale(c)).map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join(""); $("dpv-data").value = hoje(); $("dlg-prevista").showModal(); };
+$("dpv-cancelar").onclick = () => $("dlg-prevista").close();
+$("dpv-salvar").onclick = () => {
+  const valor = Number($("dpv-valor").value) || 0;
+  if (!(valor > 0)) { alert("Informe o valor previsto."); return; }
+  const conta = contaPorId($("dpv-conta").value);
+  dados().lancamentos.push({ id: uid(), tipo: "entrada_prevista", data: $("dpv-data").value || hoje(), descricao: $("dpv-descricao").value.trim() || "Receita prevista", valor, categoria: "Salário", contaId: conta ? conta.id : "", dono: donoNormalizado(conta ? conta.dono : ""), criadoEm: Date.now() });
+  window.fb.salvarDados(); $("dlg-prevista").close(); redesenhar();
+};
 $("nova-transferencia").onclick = () => abrirLancamento(null, "transferencia");
 $("dl-cancelar").onclick = () => { lancCompromissoId = ""; $("dlg-lancamento").close(); };
 $("dl-salvar").onclick = () => {

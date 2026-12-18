@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="stylesheet" href="style.css?v=50">
 </head>
 <body>
 <header class="topo">
@@ -79,7 +79,8 @@
           <span><button class="btn" id="nova-receita">+ Nova receita</button>
           <button class="btn" id="novo-lancamento">+ Novo gasto</button>
           <button class="btn sec" id="nova-transferencia">⇄ Transferência</button>
-          <button class="btn sec" id="novo-pix-credito">Pix no crédito</button></span>
+          <button class="btn sec" id="novo-pix-credito">Pix no crédito</button>
+          <button class="btn sec" id="nova-prevista">+ Receita prevista</button></span>
         </div>
         <div class="filtros">
           <label>Período <select id="lanc-periodo-tipo">
@@ -95,6 +96,7 @@
           <label id="lanc-fim-box" hidden>Até <input type="date" id="lanc-fim"></label>
           <span class="vazio" id="resumo-mes"></span>
         </div>
+        <div class="card" id="card-planejamento"><h2>Planejamento</h2><div id="planejamento"></div></div>
         <div id="lista-lancamentos"></div>
       </div>
     </section>
@@ -168,7 +170,18 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 49 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 50 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+<dialog id="dlg-prevista">
+  <h2>Receita prevista</h2>
+  <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
+  <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
+  <div class="grade2">
+    <label>Valor previsto (R$) <input id="dpv-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Data prevista <input id="dpv-data" type="date"></label>
+  </div>
+  <label>Vai cair em qual conta <select id="dpv-conta"></select></label>
+  <div class="acoes"><button class="btn" id="dpv-salvar">Salvar prevista</button><button class="btn sec" id="dpv-cancelar">Cancelar</button></div>
+</dialog>
 </main>
 
 <dialog id="dlg-conta">
@@ -504,7 +517,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=49"></script>
-<script type="module" src="firebase.js?v=49"></script>
+<script src="app.js?v=50"></script>
+<script type="module" src="firebase.js?v=50"></script>
 </body>
 </html>
