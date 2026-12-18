@@ -1151,6 +1151,7 @@ function renderPlanejamento() {
     });
   }
 }
+if ($("lanc-busca")) $("lanc-busca").oninput = () => listaLancamentos();
 function listaLancamentos() {
   navMes("lanc", () => listaLancamentos());
   renderPlanejamento(); renderCasa();
@@ -1162,11 +1163,13 @@ function listaLancamentos() {
   const periodoL = periodoLancamentos();
   const tm = totaisPeriodo({ rotulo: periodoL.rotulo, fim: periodoL.fim > hoje() ? hoje() : periodoL.fim, teste: d => d >= periodoL.inicio && d <= periodoL.fim }, "Todos");
   $("resumo-mes").textContent = dados().contas.length
-    ? `Entrou ${dinheiro(tm.entrou, "BRL")} · Saiu das contas ${dinheiro(tm.saiu, "BRL")} · Sobrou ${dinheiro(tm.sobrou, "BRL")} · No crédito ${dinheiro(tm.credito, "BRL")} (vai pras faturas futuras)`
+    ? `Entrou ${dinheiro(tm.entrou, "BRL")} · Saiu ${dinheiro(tm.saiu, "BRL")} · Crédito ${dinheiro(tm.credito, "BRL")}`
     : "Cadastre uma conta primeiro para lançar.";
+  const busca = ($("lanc-busca") && $("lanc-busca").value || "").toLowerCase().trim();
   const lista = lancamentos()
     .map((l, i) => ({ ...l, _idx: i }))
-    .filter(l => l.tipo !== "entrada_prevista" && (l.data || "") >= periodoL.inicio && (l.data || "") <= periodoL.fim)
+    .filter(l => l.tipo !== "entrada_prevista" && (busca || ((l.data || "") >= periodoL.inicio && (l.data || "") <= periodoL.fim)))
+    .filter(l => !busca || [l.descricao, l.categoria, l.obs, (cartaoPorId(l.cartaoId) || {}).nome, (contaPorId(l.contaId) || {}).nome].join(" ").toLowerCase().includes(busca))
     .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0) || b._idx - a._idx);
   if (!lista.length) {
     $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês. Lance entradas com a origem do dinheiro e gastos no débito/Pix: o saldo da conta se mexe sozinho.</p>`;
