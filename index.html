@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=55">
+<link rel="stylesheet" href="style.css?v=56">
 </head>
 <body>
 <header class="topo">
@@ -44,6 +44,7 @@
           <option value="intervalo">Intervalo de dias</option>
           <option value="todos">Todo o histórico</option>
         </select></label>
+        <span><button class="btn sec" id="painel-mes-ant" type="button">◀</button> <strong id="painel-mes-rotulo"></strong> <button class="btn sec" id="painel-mes-prox" type="button">▶</button></span>
         <label id="periodo-mes-box" hidden>Mês <input type="month" id="periodo-mes"></label>
         <label id="periodo-ano-box" hidden>Ano <input type="number" id="periodo-ano" min="2020" max="2100" step="1"></label>
         <label id="periodo-inicio-box" hidden>De <input type="date" id="periodo-inicio"></label>
@@ -91,6 +92,7 @@
             <option value="intervalo">Intervalo de dias</option>
             <option value="todos">Todo o histórico</option>
           </select></label>
+          <span><button class="btn sec" id="lanc-mes-ant" type="button">◀</button> <strong id="lanc-mes-rotulo"></strong> <button class="btn sec" id="lanc-mes-prox" type="button">▶</button></span>
           <label id="lanc-mes-box" hidden>Mês <input type="month" id="filtro-mes"></label>
           <label id="lanc-ano-box" hidden>Ano <input type="number" id="lanc-ano" min="2020" max="2100" step="1"></label>
           <label id="lanc-inicio-box" hidden>De <input type="date" id="lanc-inicio"></label>
@@ -181,7 +183,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 55 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 56 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -529,7 +531,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=55"></script>
-<script type="module" src="firebase.js?v=55"></script>
+<script src="app.js?v=56"></script>
+<script type="module" src="firebase.js?v=56"></script>
 </body>
 </html>

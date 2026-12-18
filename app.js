@@ -597,7 +597,17 @@ function clicarQuadrante(id) {
   const d = detalhesPainelAtual[id];
   if (d) abrirDetalhePainel(d.titulo, d.itens, d.resumo, d.vazio);
 }
+function navMes(prefixo, redesenharFn) {
+  const tipo = $(prefixo + "-periodo-tipo") || $("periodo-tipo");
+  const mesInput = prefixo === "lanc" ? $("filtro-mes") : ($(prefixo + "-mes") || $("periodo-mes"));
+  const atual = () => tipo.value === "mes-especifico" && mesInput.value ? mesInput.value : mesAtual();
+  const rot = $(prefixo + "-mes-rotulo"); if (rot) rot.textContent = mesBR(atual());
+  const ant = $(prefixo + "-mes-ant"), prox = $(prefixo + "-mes-prox");
+  if (ant) ant.onclick = () => { tipo.value = "mes-especifico"; mesInput.value = somarMes(atual(), -1); redesenharFn(); };
+  if (prox) prox.onclick = () => { tipo.value = "mes-especifico"; mesInput.value = somarMes(atual(), 1); redesenharFn(); };
+}
 function painel() {
+  navMes("painel", () => painel());
   const visao = $("visao").value;
   const periodoPainel = periodoSelecionado();
   const fimPainel = periodoPainel.fim > hoje() ? hoje() : periodoPainel.fim;
@@ -733,7 +743,7 @@ function painel() {
     resumo: `Total de assinaturas em ${mesBR(mesRef)}: ${dinheiro(assin, "BRL")} por mês, incluindo as embutidas em outra fatura (essas não somam de novo nas contas previstas).`,
     vazio: "Nenhuma assinatura valendo neste mês. Cadastre na aba Compromissos." };
   html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "Todas as assinaturas cadastradas, incluindo embutidas");
-  const div = dividasEContasDoMes(mesRef, visao, fimPainel);
+  const mesDiv = periodoPainel.fim.slice(0, 7); const div = dividasEContasDoMes(mesDiv, visao, fimPainel);
   detalhes.dividas = { titulo: "Dívidas e contas a pagar",
     itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
     resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas ficam no card próprio, Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
@@ -1098,6 +1108,7 @@ function renderPlanejamento() {
   }
 }
 function listaLancamentos() {
+  navMes("lanc", () => listaLancamentos());
   renderPlanejamento(); renderCasa();
   const semConta = !podeEditar() || !dados().contas.length;
   $("novo-lancamento").disabled = semConta;
