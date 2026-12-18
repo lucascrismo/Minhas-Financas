@@ -658,7 +658,7 @@ function painel() {
   const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c) && !contaVale(c));
   const reservadas = contas.filter(c => naVisao(c.dono, visao) && contaReservada(c));
   const disponivel = livres.reduce((s, c) => s + (moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : 0), 0);
-  const proxMes = somarMes(mesRef, 1);
+  const proxMes = somarMes(periodoPainel.fim.slice(0, 7), 1);
   const previsto = previstoMes(proxMes, visao, fimPainel);
   const historico = fimPainel < hoje();
   const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
@@ -760,7 +760,12 @@ function painel() {
   const devedor = devedorAte(fimPainel, visao);
   detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensFluxo("credito"),
     resumo: `Total comprado no crédito ${periodo.rotulo}: ${dinheiro(tm.credito, "BRL")} (vai pras faturas, não saiu das contas).`, vazio: "Nenhuma compra no crédito neste período." };
-  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(tm.credito, "BRL"), "Vão pras faturas futuras, não saíram das contas");
+  const mesCred = periodoPainel.fim.slice(0, 7);
+  const creditoMes = mesCred > mesAtual()
+    ? lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao))
+        .reduce((s2, l) => s2 + parcelasDoLancamento(l).filter(p => p.mes === mesCred).reduce((s3, p) => s3 + p.valor, 0), 0)
+    : tm.credito;
+  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? "Parcelas que caem nas faturas deste mês" : "Vão pras faturas futuras, não saíram das contas");
   const mesFat = periodoPainel.fim.slice(0, 7);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -1131,13 +1136,6 @@ function renderPlanejamento() {
   let html = previstas.length ? previstas.map(l=>`<div class="item"><div><span class="nome">${esc(l.descricao)}</span><small>previsto ${dataBR(l.data)} · conta ${esc((contaPorId(l.contaId)||{}).nome||"?")} · ainda não entra no saldo</small></div><div class="direita"><span class="saldo">${dinheiro(l.valor,"BRL")}</span><button class="editar" data-confirmar-prevista="${esc(l.id)}">Confirmar recebimento</button><button class="editar" data-excluir-prevista="${esc(l.id)}">Excluir</button></div></div>`).join("")
     : '<p class="vazio">Nenhuma receita prevista. Use "+ Receita prevista" quando souber o salário que vai cair.</p>';
   html += `<p>Saldo livre hoje <strong>${dinheiro(disponivel,"BRL")}</strong> + entradas previstas <strong>${dinheiro(entradasPrevistas,"BRL")}</strong> − contas previstas de ${mesBR(proxMes)} <strong>${dinheiro(previsto.total,"BRL")}</strong> = <strong class="${falta>0?"negativo":"positivo"}">${falta>0?"faltam "+dinheiro(falta,"BRL"):"sobram "+dinheiro(-falta,"BRL")}</strong>.</p>`;
-  if (falta > 0.004) {
-    const candidatos = compromissos().filter(c=>c.tipo==="boleto"&&c.onde==="conta"&&c.ativo!==false&&compromissoValeNoMes(c,proxMes)).sort((x,y)=>(Number(y.valor)||0)-(Number(x.valor)||0));
-    if (candidatos.length) {
-      html += `<p><strong>Sugestões</strong> (só sugestão, você decide): pra cobrir a falta, dá pra pagar via Pix no cartão de crédito, jogando pra fatura seguinte:</p><ul>` +
-        candidatos.map(c=>`<li>Pagar <strong>${esc(c.nome)}</strong> (${dinheiro(c.valor,"BRL")}) no cartão no próximo mês</li>`).join("") + `</ul><p class="vazio">Quando decidir, me avisa a forma concreta de pagamento que eu lanço certinho.</p>`;
-    }
-  }
   caixa.innerHTML = html;
   if (caixa.querySelectorAll) {
     caixa.querySelectorAll("[data-confirmar-prevista]").forEach(b=>b.onclick=()=>{
