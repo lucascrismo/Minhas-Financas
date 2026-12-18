@@ -1257,7 +1257,7 @@ function ajustarFormularioLanc() {
   $("dl-destino-box").hidden = !(tipo === "transferencia" || pixMinha || saque);
   const contaSel = contaPorId($("dl-conta").value);
   $("dl-bolso-box").hidden = ehEstorno || urbs || !(contaVale(contaSel) && (forma === "beneficio" || tipo === "entrada"));
-  $("dl-credito-box").hidden = !credito;
+  $("dl-credito-box").hidden = !(credito || tipo === "pix_credito");
   $("dl-credito-ajuda").hidden = !credito;
   $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem"
     : tipo === "entrada" ? "Entrou em qual conta"
@@ -1396,7 +1396,7 @@ $("dl-salvar").onclick = () => {
     bolso: !ehEstornoSalvar && !ehUrbs && contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
     destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : "",
     forma: ehUrbs ? "" : tipo === "saida" ? formaEscolhida : "",
-    cartaoId: tipoFinal === "estorno" ? $("dl-estorno-cartao").value : tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
+    cartaoId: tipoFinal === "estorno" ? $("dl-estorno-cartao").value : tipo === "pagamento" ? (anterior.cartaoId || "") : (tipo === "saida" && $("dl-forma").value === "credito") || tipo === "pix_credito" ? $("dl-cartao").value : "",
     faturaMes: tipoFinal === "estorno" ? $("dl-estorno-fatura").value : (anterior.faturaMes || ""),
     parcelas: tipo === "saida" && $("dl-forma").value === "credito" ? Math.max(1, Number($("dl-parcelas").value) || 1) : (anterior.parcelas || 1),
     valorParcela: tipo === "saida" && $("dl-forma").value === "credito"
