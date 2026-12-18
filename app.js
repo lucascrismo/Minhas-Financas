@@ -1612,6 +1612,7 @@ function listaCompromissos() {
     };
     const itensPeriodo = itens.filter(valeNoPeriodo);
     const subtotal = itensPeriodo.reduce((s, c) => s + valorPeriodo(c), 0);
+    const subtotalComEmbutidos = itensPeriodo.reduce((s, c) => s + (c.onde === "embutido" ? (Number(c.valor) || 0) : valorPeriodo(c)), 0);
     totalPeriodo += subtotal;
     const linhas = itensPeriodo.length ? itensPeriodo.map(c => {
       const onde = c.onde === "cartao" ? "cobra no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
@@ -1629,7 +1630,7 @@ function listaCompromissos() {
         </div>
       </div></div>`;
     }).join("") : `<p class="vazio">Nada nesta seção neste período.</p>`;
-    return `<h3 class="secao-comp">${titulo} · ${dinheiro(subtotal, "BRL")} ${esc(periodoC.rotulo)}</h3>${linhas}`;
+    return `<h3 class="secao-comp">${titulo} · ${dinheiro(subtotalComEmbutidos, "BRL")} ${esc(periodoC.rotulo)}${subtotalComEmbutidos !== subtotal ? " (previsto " + dinheiro(subtotal, "BRL") + ", resto embutido)" : ""}</h3>${linhas}`;
   }).join("");
   $("lista-compromissos").innerHTML = html;
   $("comp-resumo-periodo").textContent = `Total previsto ${periodoC.rotulo}: ${dinheiro(totalPeriodo, "BRL")}`;
