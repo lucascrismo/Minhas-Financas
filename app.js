@@ -1993,13 +1993,14 @@ function aplicarOrdemPainel() {
   const cfg = dados().painel || {};
   const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
   const niveis = { "sobrou-pra-gastar-r": "Saldos", "entrou-periodo": "Saldos", "saiu-periodo": "Saldos", "saldo-sodexo-r": "Saldos", "saldo-urbs-r": "Saldos", "credito-periodo": "Débitos", "cartoes-de-credito-r": "Débitos", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
-  const nivelDe = c => niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Saldos" : "Compromissos");
+  const nivelDe = c => (cfg.niveis || {})[c.dataset.card] || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Saldos" : "Compromissos");
   const ordemNivel = { Saldos: 0, "Débitos": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
   let nivelAtual = "";
   cards.forEach(c => {
     const n = nivelDe(c);
     if (n !== nivelAtual) { nivelAtual = n; const h = document.createElement("h3"); h.className = "nivel-painel"; h.textContent = n; caixa.appendChild(h); }
+    c.classList.add("nivel-" + n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
     caixa.appendChild(c);
   });
   cards.forEach(c => {
@@ -2039,7 +2040,11 @@ function aplicarOrdemPainel() {
 function salvarOrdemPainel() {
   if (!$("resumo-cards").children) return;
   dados().painel = dados().painel || {};
-  const atuais = [...$("resumo-cards").children].map(c => c.dataset.card);
+  const filhos = [...$("resumo-cards").children];
+  dados().painel.niveis = dados().painel.niveis || {};
+  let nivelPos = "Saldos";
+  filhos.forEach(c => { if (c.classList && c.classList.contains("nivel-painel")) nivelPos = c.textContent; else if (c.dataset.card) dados().painel.niveis[c.dataset.card] = nivelPos; });
+  const atuais = filhos.filter(c => c.dataset.card).map(c => c.dataset.card);
   const antiga = dados().painel.ordem || [];
   // Card condicional ausente agora (reservado, investimento...) nao perde o lugar
   antiga.forEach((id, i) => { if (!atuais.includes(id)) atuais.splice(Math.min(i, atuais.length), 0, id); });
