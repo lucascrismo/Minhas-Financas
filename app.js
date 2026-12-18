@@ -749,7 +749,7 @@ function painel() {
     resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas ficam no card próprio, Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
   html += card("dividas", "Dívidas e contas a pagar (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
-    `Dívidas ${dinheiro(div.totalDividas, "BRL")} + boletos de ${mesBR(mesRef)} ${dinheiro(div.totalBoletos, "BRL")}`);
+    `Dívidas ${dinheiro(div.totalDividas, "BRL")} + boletos de ${mesBR(mesDiv)} ${dinheiro(div.totalBoletos, "BRL")}`);
   detalhesPainelAtual = detalhes;
   $("resumo-cards").innerHTML = html;
   const caixaCards = $("resumo-cards");
