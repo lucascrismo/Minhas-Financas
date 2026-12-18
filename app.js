@@ -188,6 +188,8 @@ function textoDisponivel(k) {
   // mostra zero e avisa quanto passou, pra conferir parcela/crédito extra.
   if (k.limiteDisponivel != null) {
     const atual = limiteDisponivelAtual(k);
+    const estimado = (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k);
+    if (atual < 0 && estimado > 0) return ` · <strong>disponível hoje ${dinheiro(estimado, "BRL")}</strong> (estimado pelos lançamentos: a base do app do banco${k.limiteDisponivelData ? " de " + dataBR(k.limiteDisponivelData) : ""} ficou desatualizada; ao editar o cartão, informe o disponível atual do app pra recalibrar)`;
     return ` · <strong>disponível hoje ${dinheiro(Math.max(0, atual), "BRL")}</strong> (base do app do banco${k.limiteDisponivelData ? " em " + dataBR(k.limiteDisponivelData) : ""}, ajustado por compras, pagamentos e crédito extra restante${atual < 0 ? "; pelos lançamentos passou " + dinheiro(-atual, "BRL") + " do disponível: confira parcelas/crédito extra ou atualize a base pelo app" : ""})`;
   }
   if (!k.limite) return "";
@@ -250,8 +252,16 @@ function adiantamentoTotal(k) {
   return fs.reduce((s, f) => s + (f.abatidoAdiant || 0), 0) + (fs[fs.length - 1].extraRestanteAdiant || 0);
 }
 function disponivelExibido(k) {
-  if (k.limiteDisponivel != null) return Math.max(0, limiteDisponivelAtual(k));
-  return Math.max(0, (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k));
+  const estimado = (Number(k.limite) || 0) - saldoDevedor(k) + creditoExtraRestante(k);
+  if (k.limiteDisponivel != null) {
+    const atual = limiteDisponivelAtual(k);
+    // Base do app desatualizada (lançamentos antigos já estavam nela e
+    // descontaram de novo, zerando o disponível mesmo sobrando limite):
+    // usa o estimado pelos lançamentos até a base ser atualizada ao editar.
+    if (atual < 0 && estimado > 0) return estimado;
+    return Math.max(0, atual);
+  }
+  return Math.max(0, estimado);
 }
 function graficoCartoes(visao, fim) {
   const cartoes = dados().cartoes.filter(k => naVisao(k.dono, visao));
