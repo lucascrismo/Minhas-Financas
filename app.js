@@ -1697,6 +1697,12 @@ $("dcb-salvar").onclick = () => {
 };
 
 $("dpr-fechar").onclick = () => $("dlg-previsto").close();
+$("dpr-fechar-x").onclick = () => $("dlg-previsto").close();
+// Clicar fora (no fundo escuro) fecha o detalhamento
+$("dlg-previsto").addEventListener("click", e => {
+  const r = $("dlg-previsto").getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $("dlg-previsto").close();
+});
 
 // ---- Organizar quadrantes do painel (arrastar + ocultar, salvo no Firebase) ----
 let organizandoPainel = false;
