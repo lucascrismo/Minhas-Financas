@@ -319,7 +319,7 @@ function detalheCategoria(nome) {
       .forEach(c => {
         const cat = c.tipo === "assinatura" ? "Assinaturas" : "Contas e boletos";
         if (cat !== nome) return;
-        if (c.onde === "embutido" && c.tipo !== "assinatura") return;
+        if (c.onde === "embutido") return;
         if (compromissoJaNaFatura(c, mesSel)) return;
         const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
         if (v > 0.004) itensF.push({ nome: c.nome, detalhe: "previsto em " + mesBR(mesSel) + (c.dia ? " · dia " + c.dia : "") + (c.onde === "embutido" ? " · embutido em " + (c.embutidoEm || "outra fatura") : ""), valor: -v });
