@@ -481,9 +481,9 @@ function dividasEContasDoMes(mes, visao, fim) {
       if (c.tipo === "divida") {
         const v = Math.min(Number(c.valor) || 0, Math.max(0, Number(c.totalDevido) || 0));
         if (v > 0.004) { totalDividas += v; itens.push({ nome: c.nome, detalhe: "Dívida / acordo · parcela de " + mesBR(mes) + (c.dia ? " · dia " + c.dia : "") + " · ainda deve " + dinheiro(c.totalDevido, "BRL") + " no total", valor: v, grupo: "Dívidas e acordos (parcela do mês)" }); }
-      } else if (c.tipo === "boleto" && c.onde !== "embutido" && !compromissoJaNaFatura(c, mes, fim)) {
+      } else if ((c.tipo === "boleto" || c.tipo === "assinatura") && c.onde !== "embutido" && !compromissoJaNaFatura(c, mes, fim)) {
         const v = Number(c.valor) || 0;
-        if (v > 0.004) { totalBoletos += v; itens.push({ nome: c.nome, detalhe: "Boleto / conta de " + mesBR(mes) + (c.dia ? " · vence dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : " · conta " + ((contaPorId(c.contaId) || {}).nome || "")), valor: v, grupo: "Boletos e contas de " + mesBR(mes) }); }
+        if (v > 0.004) { totalBoletos += v; itens.push({ nome: c.nome, detalhe: "Boleto / conta de " + mesBR(mes) + (c.dia ? " · vence dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : " · conta " + ((contaPorId(c.contaId) || {}).nome || "")), valor: v, grupo: (c.tipo === "assinatura" ? "Assinaturas de " : "Boletos e contas de ") + mesBR(mes) }); }
       }
     });
   itens.sort((a, b) => a.grupo.localeCompare(b.grupo) || b.valor - a.valor);
@@ -719,21 +719,23 @@ function painel() {
   detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensFluxo("credito"),
     resumo: `Total comprado no crédito ${periodo.rotulo}: ${dinheiro(tm.credito, "BRL")} (vai pras faturas, não saiu das contas).`, vazio: "Nenhuma compra no crédito neste período." };
   html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(tm.credito, "BRL"), "Vão pras faturas futuras, não saíram das contas");
+  const mesFat = periodoPainel.fim.slice(0, 7);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
-    faturasDoCartao(k, fimPainel).filter(f => f.mes > mesRef && f.falta > 0.004)
+    faturasDoCartao(k, fimPainel).filter(f => f.mes === mesFat && f.falta > 0.004)
       .forEach(f => itensFaturas.push({ nome: "Fatura " + k.nome + " de " + mesBR(f.mes), detalhe: "vence dia " + (k.vencimento || "?"), valor: f.falta }));
   });
   pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId && (l.data || "") <= fimPainel).forEach(l => {
     const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fimPainel)
       .reduce((s, x) => s + (Number(x.valor) || 0), 0);
-    const restante = Math.max(0, (Number(l.totalPagar) || 0) - pago);
-    if (restante > 0.004) itensFaturas.push({ nome: l.descricao || "Pix no crédito", detalhe: "Pix no crédito ainda devido", valor: restante });
+    const restante = pixParcelaNoMes(l, mesFat, fimPainel);
+    if (restante > 0.004) itensFaturas.push({ nome: l.descricao || "Pix no crédito", detalhe: "parcela do Pix no crédito de " + mesBR(mesFat), valor: restante });
   });
   itensFaturas.sort((a, b) => b.valor - a.valor);
-  detalhes.faturas = { titulo: "Faturas a pagar", itens: itensFaturas,
-    resumo: `Total a pagar nos meses seguintes: ${dinheiro(devedor, "BRL")} (cartões + Pix no crédito).`, vazio: "Nenhuma fatura futura a pagar." };
-  html += card("faturas", "Faturas a pagar (R$)", `<span class="negativo">${dinheiro(devedor, "BRL")}</span>`, "Cartões + Pix no crédito, meses seguintes");
+  const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
+  detalhes.faturas = { titulo: "Faturas a pagar em " + mesBR(mesFat), itens: itensFaturas,
+    resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
+  html += card("faturas", `Faturas a pagar em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "Cartões + Pix no crédito do mês selecionado");
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -746,7 +748,7 @@ function painel() {
   const mesDiv = periodoPainel.fim.slice(0, 7); const div = dividasEContasDoMes(mesDiv, visao, fimPainel);
   detalhes.dividas = { titulo: "Dívidas e contas a pagar",
     itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
-    resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas ficam no card próprio, Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
+    resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas embutidas ficam fora (já na outra fatura), Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
   html += card("dividas", "Dívidas e contas a pagar (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
     `Dívidas ${dinheiro(div.totalDividas, "BRL")} + boletos de ${mesBR(mesDiv)} ${dinheiro(div.totalBoletos, "BRL")}`);
