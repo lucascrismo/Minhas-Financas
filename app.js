@@ -231,7 +231,7 @@ function totaisDoMes(mes, visao) {
 document.querySelectorAll(".abas button").forEach(b => {
   b.onclick = () => {
     document.querySelectorAll(".abas button").forEach(x => x.classList.toggle("ativa", x === b));
-    ["painel", "contas", "lancamentos", "cartoes", "compromissos", "transporte", "dados"].forEach(a => { $("aba-" + a).hidden = a !== b.dataset.aba; });
+    ["painel", "contas", "lancamentos", "cartoes", "compromissos", "transporte", "casa", "dados"].forEach(a => { $("aba-" + a).hidden = a !== b.dataset.aba; });
   };
 });
 $("btn-entrar").onclick = () => window.fb.entrar();
@@ -1140,7 +1140,8 @@ function renderPlanejamento() {
   const previstas = lancamentos().filter(l => l.tipo === "entrada_prevista").sort((x,y)=>String(x.data).localeCompare(String(y.data)));
   const livres = dados().contas.filter(c => !contaReservada(c) && !contaVale(c));
   const disponivel = livres.reduce((s,c)=>s+(moedasDaConta(c).includes("BRL")?saldoAtual(c,"BRL"):0),0);
-  const proxMes = somarMes(hoje().slice(0,7),1);
+  const mesLanc = ($("filtro-mes") && $("filtro-mes").value) || hoje().slice(0,7);
+  const proxMes = somarMes(mesLanc,1);
   const previsto = previstoMes(proxMes,"Todos",hoje());
   const entradasPrevistas = previstas.filter(l=>String(l.data).slice(0,7)<=proxMes).reduce((s,l)=>s+(Number(l.valor)||0),0);
   const falta = previsto.total - disponivel - entradasPrevistas;
