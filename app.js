@@ -265,9 +265,25 @@ function renderCategorias() {
       <text x="90" y="104" text-anchor="middle" class="rosca-rotulo">em gastos</text></svg>
     <div class="categorias-lista">${cats.map(c => {
       const pct = Math.round(c.valor / total * 100), cor = CORES_CATEGORIA[c.nome] || "#94a3b8";
-      return `<div class="categoria-linha"><span class="categoria-ponto" style="background:${cor}"></span><span class="categoria-nome">${esc(c.nome)}</span><span class="categoria-barra"><i style="width:${pct}%;background:${cor}"></i></span><strong>${dinheiro(c.valor, "BRL")}</strong><span class="categoria-pct">${pct}%</span></div>`;
+      return `<div class="categoria-linha clicavel" data-categoria="${esc(c.nome)}" title="Clique para ver os lançamentos de ${esc(c.nome)}"><span class="categoria-ponto" style="background:${cor}"></span><span class="categoria-nome">${esc(c.nome)}</span><span class="categoria-barra"><i style="width:${pct}%;background:${cor}"></i></span><strong>${dinheiro(c.valor, "BRL")}</strong><span class="categoria-pct">${pct}%</span></div>`;
     }).join("")}
-    <p class="vazio">Maior gasto do período: <strong>${esc(maior.nome)}</strong>, ${dinheiro(maior.valor, "BRL")} (${Math.round(maior.valor / total * 100)}% de tudo).</p></div></div>`;
+    <p class="vazio">Clique numa categoria pra ver lançamento por lançamento, com cartão/conta. Maior gasto do período: <strong>${esc(maior.nome)}</strong>, ${dinheiro(maior.valor, "BRL")} (${Math.round(maior.valor / total * 100)}% de tudo).</p></div></div>`;
+  if (caixa.querySelectorAll) caixa.querySelectorAll(".categoria-linha").forEach(el => { el.onclick = () => detalheCategoria(el.dataset.categoria); });
+}
+function detalheCategoria(nome) {
+  const periodo = periodoSelecionado(), visao = $("visao").value;
+  const itens = lancamentos()
+    .filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao) && (l.categoria || "Outros") === nome && (l.tipo === "saida" || l.tipo === "transporte_uso") && l.forma !== "vale")
+    .sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (Number(y.criadoEm) || 0) - (Number(x.criadoEm) || 0))
+    .map(l => {
+      const cartao = cartaoPorId(l.cartaoId), conta = contaPorId(l.contaId);
+      const onde = l.forma === "credito" && cartao ? "cartão " + cartao.nome + ((Number(l.parcelas) || 1) > 1 ? " · " + l.parcelas + "x de " + dinheiro(l.valorParcela, "BRL") : " · à vista") + " · fatura de " + mesBR(l.faturaInicio || faturaDaCompra(cartao, l.data))
+        : l.tipo === "transporte_uso" ? "saldo Urbs"
+        : (conta ? "conta " + conta.nome : "") + (l.forma ? " · " + l.forma : "");
+      return { nome: l.descricao || nome, detalhe: dataBR(l.data) + " · " + onde, valor: -(Number(l.valor) || 0) };
+    });
+  const total = itens.reduce((s, i) => s - i.valor, 0);
+  abrirDetalhePainel("Gastos em " + nome, itens, "Total no período: " + dinheiro(total, "BRL") + " em " + itens.length + " lançamento(s), do mais recente pro mais antigo.", "Nenhum lançamento nesta categoria no período.");
 }
 
 // ---- Painel ----
