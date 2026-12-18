@@ -254,13 +254,19 @@ function gastosPorCategoria() {
   const mapa = {}, periodo = periodoSelecionado(), visao = $("visao").value;
   const mesSel = periodo.fim ? periodo.fim.slice(0, 7) : mesAtual();
   const futuro = mesSel > mesAtual();
+  let fatorCredito = 1;
+  if (futuro) {
+    const totalParc = lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao)).reduce((s2,l)=>s2+parcelasDoLancamento(l).filter(p=>p.mes===mesSel).reduce((s3,p)=>s3+p.valor,0),0);
+    const cobrado = dados().cartoes.filter(k=>naVisao(k.dono,visao)).reduce((s2,k)=>s2+faturasDoCartao(k).filter(f=>f.mes===mesSel).reduce((s3,f)=>s3+Math.max(0,f.falta),0),0);
+    if (totalParc > 0) fatorCredito = cobrado / totalParc;
+  }
   lancamentos().forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     if (l.tipo !== "saida" && l.tipo !== "transporte_compra") return;
     if (l.forma === "vale") return;
     const cat = l.categoria || "Outros";
     if (futuro && l.tipo === "saida" && l.forma === "credito") {
-      parcelasDoLancamento(l).filter(p => p.mes === mesSel).forEach(p => { mapa[cat] = (mapa[cat] || 0) + p.valor; });
+      parcelasDoLancamento(l).filter(p => p.mes === mesSel).forEach(p => { mapa[cat] = (mapa[cat] || 0) + p.valor * fatorCredito; });
       return;
     }
     if (!periodo.teste(l.data || "")) return;
