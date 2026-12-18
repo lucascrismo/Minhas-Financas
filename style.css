@@ -132,3 +132,4 @@ body.organizando .resumo.clicavel{cursor:grab}
 .categoria-pct{flex:0 0 42px;text-align:right;color:var(--muted,#888)}
 .nivel-painel{grid-column:1/-1;margin:10px 0 0;color:var(--verde);font-size:1.05rem}
 .resumo.nivel-entradas .valor{color:#0b6e4f}.resumo.nivel-saidas .valor{color:#b3261e}.resumo.nivel-compromissos .valor{color:#b8860b}
+.resumo.nivel-entradas .valor,.resumo.nivel-entradas .valor *{color:#0b6e4f!important}.resumo.nivel-saidas .valor,.resumo.nivel-saidas .valor *{color:#b3261e!important}.resumo.nivel-compromissos .valor,.resumo.nivel-compromissos .valor *{color:#b8860b!important}

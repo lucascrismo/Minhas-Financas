@@ -1994,7 +1994,7 @@ function aplicarOrdemPainel() {
   const cfg = dados().painel || {};
   const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
   const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "credito-periodo": "Saídas", "cartoes-de-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
-  const nivelDe = c => (cfg.niveis || {})[c.dataset.card] || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
+  const nivelDe = c => ({ Saldos: "Entradas", "Débitos": "Saídas" }[(cfg.niveis || {})[c.dataset.card]] || (cfg.niveis || {})[c.dataset.card]) || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
   const ordemNivel = { Saldos: 0, "Saídas": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
   let nivelAtual = "";
