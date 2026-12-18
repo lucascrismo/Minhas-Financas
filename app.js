@@ -254,7 +254,7 @@ function gastosPorCategoria() {
     if (!periodo.teste(l.data || "")) return;
     mapa[cat] = (mapa[cat] || 0) + (Number(l.valor) || 0);
   });
-  if (futuro) compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && (c.onde !== "embutido" || c.tipo === "assinatura") && compromissoValeNoMes(c, mesSel))
+  if (futuro) compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido" && compromissoValeNoMes(c, mesSel))
     .forEach(c => {
       if (compromissoJaNaFatura(c, mesSel)) return;
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
