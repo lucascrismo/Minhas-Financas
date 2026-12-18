@@ -240,13 +240,28 @@ $("btn-entrar").onclick = () => window.fb.entrar();
 const CORES_CATEGORIA = { "Transporte":"#f59e0b", "Alimentação":"#ef4444", "Mercado":"#22c55e", "Moradia":"#8b5cf6", "Contas e boletos":"#06b6d4", "Saúde":"#ec4899", "Lazer":"#f97316", "Viagem":"#3b82f6", "Assinaturas":"#a855f7", "Compras":"#eab308", "Educação":"#14b8a6", "Outros":"#94a3b8" };
 function gastosPorCategoria() {
   const mapa = {}, periodo = periodoSelecionado(), visao = $("visao").value;
+  const mesSel = periodo.fim ? periodo.fim.slice(0, 7) : mesAtual();
+  const futuro = mesSel > mesAtual();
   lancamentos().forEach(l => {
-    if (!periodo.teste(l.data || "") || !naVisao(l.dono, visao)) return;
+    if (!naVisao(l.dono, visao)) return;
     if (l.tipo !== "saida" && l.tipo !== "transporte_compra") return;
     if (l.forma === "vale") return;
     const cat = l.categoria || "Outros";
+    if (futuro && l.tipo === "saida" && l.forma === "credito") {
+      parcelasDoLancamento(l).filter(p => p.mes === mesSel).forEach(p => { mapa[cat] = (mapa[cat] || 0) + p.valor; });
+      return;
+    }
+    if (!periodo.teste(l.data || "")) return;
     mapa[cat] = (mapa[cat] || 0) + (Number(l.valor) || 0);
   });
+  if (futuro) compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido" && compromissoValeNoMes(c, mesSel))
+    .forEach(c => {
+      if (compromissoJaNaFatura(c, mesSel)) return;
+      const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
+      if (v <= 0.004) return;
+      const cat = c.tipo === "assinatura" ? "Assinaturas" : "Contas e boletos";
+      mapa[cat] = (mapa[cat] || 0) + v;
+    });
   return Object.entries(mapa).map(([nome, valor]) => ({ nome, valor })).sort((x, y) => y.valor - x.valor);
 }
 function renderCategorias() {
@@ -328,7 +343,12 @@ function graficoCartoes(visao, fim) {
     const limite = Number(k.limite) || 0;
     const adiantamento = adiantamentoTotal(k);
     const total = limite + adiantamento;
-    const restante = disponivelExibido(k);
+    let restante = disponivelExibido(k);
+    if (fim && fim.slice(0, 7) > mesAtual()) {
+      const mesSel = fim.slice(0, 7);
+      const futuroDev = faturasDoCartao(k).filter(f => f.mes > mesSel).reduce((s2, f) => s2 + Math.max(0, f.falta), 0);
+      restante = Math.max(0, total - futuroDev);
+    }
     const usado = Math.max(0, total - restante);
     const cor = k.cor || corSugerida(k.nome);
     const pct = total > 0 ? Math.min(100, usado / total * 100) : 0;
@@ -759,7 +779,7 @@ function painel() {
     if (c.dataset && c.dataset.detalhe) c.onclick = () => clicarQuadrante(c.dataset.detalhe);
   });
   aplicarOrdemPainel();
-  graficoCartoes(visao, fimPainel);
+  graficoCartoes(visao, periodoPainel.fim);
   renderCategorias();
 }
 
