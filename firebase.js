@@ -28,7 +28,7 @@ const db = initializeFirestore(app, {
 // estado: iniciando | sem-login | carregando | ok | erro
 window.fb = {
   usuario: null, estado: "iniciando", erro: "",
-  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {} }, podeEditar: false,
+  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [] }, podeEditar: false, permissoes: {},
   entrar: entrarGoogle, sair, salvarDados
 };
 const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
@@ -75,6 +75,7 @@ async function entrarGoogle() {
 async function sair() { await signOut(auth); }
 
 let pararEscuta = null;
+let pararEscutaMembro = null;
 let timerSalvar = null;
 
 async function abrirEspaco(user) {
@@ -93,7 +94,7 @@ async function abrirEspaco(user) {
       atualizadoEm: serverTimestamp()
     });
     await setDoc(doc(db, "espacos", espacoRef.id, "dados", "principal"),
-      { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, atualizadoEm: serverTimestamp() });
+      { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], atualizadoEm: serverTimestamp() });
     window.fb.espaco = { id: espacoRef.id, dono: user.uid, nome: "Minhas finanças", donoEmail: email, membrosEmails: [email], ehDono: true };
     window.fb.podeEditar = true;
   } else {
@@ -104,12 +105,21 @@ async function abrirEspaco(user) {
     window.fb.espaco = { id: d.id, dono: dadosEspaco.dono, nome: dadosEspaco.nome || "Minhas finanças",
       donoEmail: dadosEspaco.donoEmail || "", membrosEmails: dadosEspaco.membrosEmails || [], ehDono };
     window.fb.podeEditar = ehDono;
+    if (ehDono) window.fb.permissoes = {};
     if (!ehDono) {
       try {
         const m = await getDoc(doc(db, "espacos", d.id, "membros", email));
         window.fb.permissoes = m.exists() ? (m.data().permissoes || {}) : {};
         window.fb.podeEditar = Object.values(window.fb.permissoes).includes("editar");
       } catch (e) { /* sem permissão de edição: só vê */ }
+      // Se o dono mudar as permissões com o site aberto, aplica na hora,
+      // sem precisar recarregar a página.
+      if (pararEscutaMembro) pararEscutaMembro();
+      pararEscutaMembro = onSnapshot(doc(db, "espacos", d.id, "membros", email), (m) => {
+        window.fb.permissoes = m.exists() ? (m.data().permissoes || {}) : {};
+        window.fb.podeEditar = Object.values(window.fb.permissoes).includes("editar");
+        if (window.fb.estado === "ok") avisar();
+      }, () => { /* mantém as permissões já lidas */ });
     }
   }
   if (pararEscuta) pararEscuta();
@@ -122,7 +132,8 @@ async function abrirEspaco(user) {
       compromissos: Array.isArray(d.compromissos) ? d.compromissos : [],
       transporte: d.transporte && typeof d.transporte === "object" ? d.transporte : { saldoInicial: 0 },
       perfis: d.perfis && typeof d.perfis === "object" ? d.perfis : {},
-      painel: d.painel && typeof d.painel === "object" ? d.painel : {}
+      painel: d.painel && typeof d.painel === "object" ? d.painel : {},
+      casa: Array.isArray(d.casa) ? d.casa : []
     };
     window.fb.estado = "ok";
     status("Salvo ✓");
@@ -154,6 +165,7 @@ function salvarDados() {
         transporte: window.fb.dados.transporte || { saldoInicial: 0 },
         perfis: window.fb.dados.perfis || {},
         painel: window.fb.dados.painel || {},
+        casa: window.fb.dados.casa || [],
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -174,9 +186,11 @@ async function iniciarAuth() {
   desenharConta(user);
   if (!user) {
     if (pararEscuta) pararEscuta();
+    if (pararEscutaMembro) pararEscutaMembro();
     window.fb.estado = "sem-login";
     window.fb.espaco = null;
-    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {} };
+    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [] };
+    window.fb.permissoes = {};
     avisar();
     return;
   }
@@ -201,6 +215,34 @@ window.fb.convidar = async email => {
   const membros = [...new Set([...(espaco.membrosEmails || []), email])];
   await updateDoc(doc(db, "espacos", espaco.id), { membrosEmails: membros, atualizadoEm: serverTimestamp() });
   await setDoc(doc(db, "espacos", espaco.id, "membros", email),
-    { email, permissoes: { painel: "ver", lancamentos: "ver" }, convidadoEm: serverTimestamp() });
+    { email, permissoes: { painel: "ver", contas: "sem", lancamentos: "ver", cartoes: "sem",
+        compromissos: "sem", transporte: "sem", casa: "sem", dados: "sem" },
+      convidadoEm: serverTimestamp() });
   espaco.membrosEmails = membros;
+};
+
+// Permissões por seção: o dono lê as de todo mundo e salva pessoa por pessoa.
+// Valores aceitos por seção: "sem" (sem acesso), "ver" (só ver), "editar".
+const SECOES_PERMISSAO = ["painel", "contas", "lancamentos", "cartoes", "compromissos", "transporte", "casa", "dados"];
+window.fb.listarPermissoesMembros = async () => {
+  const espaco = window.fb.espaco;
+  if (!espaco || !espaco.ehDono) throw new Error("Só o dono do espaço vê as permissões de todo mundo.");
+  const snap = await getDocs(collection(db, "espacos", espaco.id, "membros"));
+  const mapa = {};
+  snap.forEach(d => { mapa[d.id] = (d.data() || {}).permissoes || {}; });
+  return mapa;
+};
+window.fb.salvarPermissoesMembro = async (email, permissoes) => {
+  email = (email || "").trim().toLowerCase();
+  if (!email.includes("@")) throw new Error("E-mail inválido.");
+  const espaco = window.fb.espaco;
+  if (!espaco || !espaco.ehDono) throw new Error("Só o dono do espaço muda permissões.");
+  const limpo = {};
+  SECOES_PERMISSAO.forEach(secao => {
+    const v = (permissoes || {})[secao];
+    limpo[secao] = ["ver", "editar"].includes(v) ? v : "sem";
+  });
+  await setDoc(doc(db, "espacos", espaco.id, "membros", email),
+    { email, permissoes: limpo, atualizadoEm: serverTimestamp() }, { merge: true });
+  return limpo;
 };

@@ -22,6 +22,18 @@ function dataBR(iso) {
 }
 const dados = () => window.fb.dados;
 const podeEditar = () => !!window.fb.podeEditar;
+// ---- Permissões por seção: "sem" (sem acesso), "ver" (só ver), "editar" ----
+// O dono do espaço pode tudo. Convidado novo entra só vendo Painel e
+// Lançamentos; o dono ajusta pessoa por pessoa na aba Dados.
+const SECOES = [["painel","Painel"],["contas","Contas"],["lancamentos","Lançamentos"],["cartoes","Cartões"],["compromissos","Compromissos"],["transporte","Transporte"],["casa","Casa"],["dados","Dados"]];
+const ehDonoEspaco = () => !!(window.fb.espaco && window.fb.espaco.ehDono);
+function permissaoSecao(secao) {
+  if (ehDonoEspaco()) return "editar";
+  const v = (window.fb.permissoes || {})[secao];
+  return v === "ver" || v === "editar" ? v : "sem";
+}
+const podeVerSecao = secao => permissaoSecao(secao) !== "sem";
+const podeEditarSecao = secao => permissaoSecao(secao) === "editar";
 // ---- Pessoas do espaço (genérico: quem convidar, entra com o próprio nome) ----
 const meuEmail = () => ((window.fb.usuario && window.fb.usuario.email) || "").toLowerCase();
 const membrosEmails = () => (window.fb.espaco && window.fb.espaco.membrosEmails) || (meuEmail() ? [meuEmail()] : []);
@@ -231,7 +243,7 @@ function totaisDoMes(mes, visao) {
 document.querySelectorAll(".abas button").forEach(b => {
   b.onclick = () => {
     document.querySelectorAll(".abas button").forEach(x => x.classList.toggle("ativa", x === b));
-    ["painel", "contas", "lancamentos", "cartoes", "compromissos", "transporte", "casa", "dados"].forEach(a => { $("aba-" + a).hidden = a !== b.dataset.aba; });
+    SECOES.forEach(([a]) => { $("aba-" + a).hidden = a !== b.dataset.aba; });
   };
 });
 $("btn-entrar").onclick = () => window.fb.entrar();
@@ -479,9 +491,10 @@ function renderCasa() {
   caixa.innerHTML = CASA_GRUPOS.map(([grupo, nomes]) =>
     `<h3>${esc(grupo)}</h3>` + nomes.map(nome => {
       const it = itensCasa().find(x => x.nome === nome) || {};
-      return `<div class="item"><div><span class="nome">${esc(nome)}</span><small>valor mensal (0 = não se aplica)</small></div><div class="direita"><input data-casa="${esc(nome)}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(it.mensal) || 0}"></div></div>`;
+      return `<div class="item"><div><span class="nome">${esc(nome)}</span><small>valor mensal (0 = não se aplica)</small></div><div class="direita"><input data-casa="${esc(nome)}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(it.mensal) || 0}" ${podeEditarSecao("casa") ? "" : "disabled"}></div></div>`;
     }).join("")
   ).join("") + `<p><strong>Total mensal da casa: ${dinheiro(totalCasaMensal(), "BRL")}</strong> — soma nas contas previstas quando maior que zero.</p>`;
+  const btnSalvarCasa = $("salvar-casa"); if (btnSalvarCasa) btnSalvarCasa.disabled = !podeEditarSecao("casa");
 }
 function previstoMes(mes, visao, fim) {
   let total = 0; const partes = []; const itens = [];
@@ -650,6 +663,7 @@ function navMes(prefixo, redesenharFn) {
 }
 function painel() {
   navMes("painel", () => painel());
+  const btnOrganizar = $("organizar-painel"); if (btnOrganizar) btnOrganizar.disabled = !podeEditarSecao("painel");
   const visao = $("visao").value;
   const periodoPainel = periodoSelecionado();
   const fimPainel = periodoPainel.fim > hoje() ? hoje() : periodoPainel.fim;
@@ -824,8 +838,8 @@ function painel() {
 // ---- Contas ----
 function listaContas() {
   const contas = dados().contas;
-  $("nova-conta").disabled = !podeEditar();
-  $("novo-cambio").disabled = !podeEditar() || !dados().contas.some(c => moedasDaConta(c).length > 1);
+  $("nova-conta").disabled = !podeEditarSecao("contas");
+  $("novo-cambio").disabled = !podeEditarSecao("contas") || !dados().contas.some(c => moedasDaConta(c).length > 1);
   if (!contas.length) {
     $("lista-contas").innerHTML = `<p class="vazio">Nenhuma conta ainda. Comece pelas principais: Santander, Nubank, Nomad e Sodexo — e depois as outras.</p>`;
     return;
@@ -838,7 +852,7 @@ function listaContas() {
       </div>
       <div class="direita">
         ${saldosDaConta(c).map(s => `<span class="saldo">${dinheiro(saldoAtual(c, s.moeda), s.moeda)}</span><small>atual em ${esc(s.moeda)} · inicial ${dinheiro(s.saldoInicial, s.moeda)}</small>`).join("")}${Number(c.investido) > 0.004 ? `<small>investido (não disponível): ${dinheiro(c.investido, "BRL")}</small>` : ""}
-        <button class="editar" data-conta="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+        <button class="editar" data-conta="${esc(c.id)}" ${podeEditarSecao("contas") ? "" : "disabled"}>Editar</button>
       </div>
     </div>`).join("");
   document.querySelectorAll("[data-conta]").forEach(b => b.onclick = () => abrirConta(b.dataset.conta));
@@ -942,7 +956,7 @@ $("dc-excluir").onclick = () => {
 // ---- Cartões ----
 function listaCartoes() {
   const cartoes = dados().cartoes;
-  $("novo-cartao").disabled = !podeEditar() || !dados().contas.length;
+  $("novo-cartao").disabled = !podeEditarSecao("cartoes") || !dados().contas.length;
   if (!dados().contas.length) {
     $("lista-cartoes").innerHTML = `<p class="vazio">Cadastre uma conta primeiro: o cartão fica ligado a ela.</p>`;
     return;
@@ -959,7 +973,7 @@ function listaCartoes() {
         <span class="fatura-mes">${mesBR(f.mes)}</span>
         <span class="fatura-info">vence dia ${esc(k.vencimento)}${f.pago ? " · pago " + dinheiro(f.pago, "BRL") : ""}${f.abatido ? " · crédito extra" : ""}</span>
         <span class="fatura-valor ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
-        ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : "<span></span>"}
+        ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditarSecao("cartoes") ? "" : "disabled"}>Pagar</button>` : "<span></span>"}
       </div>`).join("");
     return `
     <div class="coluna-cartao"><div class="item">
@@ -969,7 +983,7 @@ function listaCartoes() {
       </div>
       <div class="direita">
         <span class="saldo negativo">${dinheiro(saldoDevedor(k), "BRL")}</span><small>saldo devedor${k.limite ? " · limite total " + dinheiro(k.limite, "BRL") : ""}${textoDisponivel(k)}${creditoExtraRestante(k) > 0.004 ? " · crédito extra restante " + dinheiro(creditoExtraRestante(k), "BRL") : ""}</small>
-        <button class="editar" data-cartao="${esc(k.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+        <button class="editar" data-cartao="${esc(k.id)}" ${podeEditarSecao("cartoes") ? "" : "disabled"}>Editar</button>
       </div>
     </div><div class="faturas-cartao">${linhas || `<p class="vazio">Sem faturas futuras.</p>`}</div></div>`;
   }).join("");
@@ -1145,7 +1159,7 @@ function renderPlanejamento() {
   const previsto = previstoMes(proxMes,"Todos",hoje());
   const entradasPrevistas = previstas.filter(l=>String(l.data).slice(0,7)<=proxMes).reduce((s,l)=>s+(Number(l.valor)||0),0);
   const falta = previsto.total - disponivel - entradasPrevistas;
-  let html = previstas.length ? previstas.map(l=>`<div class="item"><div><span class="nome">${esc(l.descricao)}</span><small>previsto ${dataBR(l.data)} · conta ${esc((contaPorId(l.contaId)||{}).nome||"?")} · ainda não entra no saldo</small></div><div class="direita"><span class="saldo">${dinheiro(l.valor,"BRL")}</span><button class="editar" data-confirmar-prevista="${esc(l.id)}">Confirmar recebimento</button><button class="editar" data-excluir-prevista="${esc(l.id)}">Excluir</button></div></div>`).join("")
+  let html = previstas.length ? previstas.map(l=>`<div class="item"><div><span class="nome">${esc(l.descricao)}</span><small>previsto ${dataBR(l.data)} · conta ${esc((contaPorId(l.contaId)||{}).nome||"?")} · ainda não entra no saldo</small></div><div class="direita"><span class="saldo">${dinheiro(l.valor,"BRL")}</span><button class="editar" data-confirmar-prevista="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Confirmar recebimento</button><button class="editar" data-excluir-prevista="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Excluir</button></div></div>`).join("")
     : '<p class="vazio">Nenhuma receita prevista. Use "+ Receita prevista" quando souber o salário que vai cair.</p>';
   html += `<p>Saldo livre hoje <strong>${dinheiro(disponivel,"BRL")}</strong> + entradas previstas <strong>${dinheiro(entradasPrevistas,"BRL")}</strong> − contas previstas de ${mesBR(proxMes)} <strong>${dinheiro(previsto.total,"BRL")}</strong> = <strong class="${falta>0?"negativo":"positivo"}">${falta>0?"faltam "+dinheiro(falta,"BRL"):"sobram "+dinheiro(-falta,"BRL")}</strong>.</p>`;
   caixa.innerHTML = html;
@@ -1165,7 +1179,8 @@ if ($("lanc-busca")) $("lanc-busca").oninput = () => listaLancamentos();
 function listaLancamentos() {
   navMes("lanc", () => listaLancamentos());
   renderPlanejamento(); renderCasa();
-  const semConta = !podeEditar() || !dados().contas.length;
+  const semConta = !podeEditarSecao("lancamentos") || !dados().contas.length;
+  $("nova-prevista").disabled = semConta;
   $("novo-lancamento").disabled = semConta;
   $("nova-receita").disabled = semConta;
   $("nova-transferencia").disabled = semConta || dados().contas.length < 2;
@@ -1216,8 +1231,8 @@ function listaLancamentos() {
       </div>
       <div class="direita">
         <span class="saldo ${classe}">${sinal} ${dinheiro(l.valor, moeda)}</span>
-        <button class="editar" data-lanc="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
-        ${l.tipo === "saida" && l.forma === "credito" ? `<button class="editar" data-estornar="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Estornar</button>` : ""}
+        <button class="editar" data-lanc="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Editar</button>
+        ${l.tipo === "saida" && l.forma === "credito" ? `<button class="editar" data-estornar="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Estornar</button>` : ""}
       </div>
     </div></div>`;
   }).join("");
@@ -1475,7 +1490,7 @@ function listaPixCredito() {
       </div>
       <div class="direita">
         <span class="saldo">${restante > 0.004 ? dinheiro(restante, "BRL") : "quitado ✓"}</span><small>ainda deve</small>
-        ${restante > 0.004 ? `<button class="editar" data-pix-pagar="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Pagar parcela</button>` : ""}
+        ${restante > 0.004 ? `<button class="editar" data-pix-pagar="${esc(l.id)}" ${podeEditarSecao("compromissos") ? "" : "disabled"}>Pagar parcela</button>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -1566,7 +1581,7 @@ $("comp-mes-prox").onclick = () => { $("comp-periodo-tipo").value = "mes-especif
 });
 function listaCompromissos() {
   atualizarRotuloCompMes();
-  $("novo-compromisso").disabled = !podeEditar();
+  $("novo-compromisso").disabled = !podeEditarSecao("compromissos");
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && compromissoValeNoMes(c, mesAtual()));
   $("resumo-assinaturas").textContent = assin.length
     ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura). Cartão de crédito não entra aqui: ele tem a aba Cartões.`
@@ -1625,8 +1640,8 @@ function listaCompromissos() {
         </div>
         <div class="direita">
           <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
-          <button class="editar" data-comp-pagar="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>${c.onde === "embutido" ? "Detalhar" : "Registrar pagamento"}</button>
-          <button class="editar" data-comp="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
+          <button class="editar" data-comp-pagar="${esc(c.id)}" ${podeEditarSecao("compromissos") ? "" : "disabled"}>${c.onde === "embutido" ? "Detalhar" : "Registrar pagamento"}</button>
+          <button class="editar" data-comp="${esc(c.id)}" ${podeEditarSecao("compromissos") ? "" : "disabled"}>Editar</button>
         </div>
       </div></div>`;
     }).join("") : `<p class="vazio">Nada nesta seção neste período.</p>`;
@@ -1760,10 +1775,10 @@ function saldoTransporte() {
   return s;
 }
 function listaTransporte() {
-  const semConta = !podeEditar() || !dados().contas.length;
+  const semConta = !podeEditarSecao("transporte") || !dados().contas.length;
   $("transporte-comprar").disabled = semConta;
-  $("transporte-usar").disabled = !podeEditar();
-  $("transporte-saldo-inicial").disabled = !podeEditar();
+  $("transporte-usar").disabled = !podeEditarSecao("transporte");
+  $("transporte-saldo-inicial").disabled = !podeEditarSecao("transporte");
   const compras = lancamentos().filter(l => l.tipo === "transporte_compra");
   const taxas = compras.reduce((s, l) => s + (Number(l.taxa) || 0), 0);
   $("transporte-resumo").innerHTML =
@@ -1776,7 +1791,7 @@ function listaTransporte() {
       <div><span class="nome">${l.tipo === "transporte_compra" ? "Compra de saldo" : "Uso"}</span>
       <small>${dataBR(l.data)}${l.tipo === "transporte_compra" ? ` · ${esc(l.modalidade || "")} · saldo ${dinheiro(l.valorSaldo, "BRL")} + taxa ${dinheiro(l.taxa, "BRL")} · saiu de ${esc((contaPorId(l.contaId) || {}).nome || "?")}` : ""}${l.obs ? " · " + esc(l.obs) : ""}</small></div>
       <div class="direita"><span class="saldo ${l.tipo === "transporte_compra" ? "positivo" : "negativo"}">${l.tipo === "transporte_compra" ? "+" + dinheiro(l.valorSaldo, "BRL") : "−" + dinheiro(l.valor, "BRL")}</span>
-      <button class="editar" data-transp-excluir="${esc(l.id)}" ${podeEditar() ? "" : "disabled"}>Excluir</button></div>
+      <button class="editar" data-transp-excluir="${esc(l.id)}" ${podeEditarSecao("transporte") ? "" : "disabled"}>Excluir</button></div>
     </div>`).join("")
     : `<p class="vazio">Nenhuma compra de saldo ainda. Cadastre a conta de onde você paga (ex.: Banco do Brasil) na aba Contas e depois compre saldo aqui.</p>`;
   document.querySelectorAll("[data-transp-excluir]").forEach(b => b.onclick = () => {
@@ -1846,20 +1861,142 @@ $("transporte-saldo-inicial").onclick = () => {
   window.fb.salvarDados(); redesenhar();
 };
 
-// ---- Compartilhar com outra pessoa ----
-const SECOES = [["painel","Painel"],["contas","Contas"],["lancamentos","Lançamentos"],["cartoes","Cartões"],["compromissos","Compromissos"],["transporte","Transporte"],["casa","Casa"],["dados","Dados"]];
+// ---- Compartilhar com outra pessoa (permissões por seção) ----
+// Controles de edição de cada seção: em "Só ver" eles desligam, mas navegação
+// de mês, filtros, busca e cliques de detalhe continuam funcionando.
+const CONTROLES_EDICAO = {
+  painel: ["organizar-painel"],
+  contas: ["nova-conta", "novo-cambio"],
+  lancamentos: ["nova-receita", "novo-lancamento", "nova-transferencia", "novo-pix-credito", "nova-prevista"],
+  cartoes: ["novo-cartao"],
+  compromissos: ["novo-compromisso"],
+  transporte: ["transporte-comprar", "transporte-usar", "transporte-saldo-inicial"],
+  casa: ["salvar-casa"],
+  dados: ["convidar", "convite-email"]
+};
+// Roda DEPOIS de renderizar as listas (ver redesenhar), pra pegar também os
+// botões dinâmicos (editar/excluir/pagar/estornar/confirmar) recém-criados.
 function aplicarPermissoes() {
-  const espaco = window.fb.espaco; if (!espaco || espaco.ehDono) return;
-  const p = window.fb.permissoes || {};
-  document.querySelectorAll(".abas button").forEach(b => { b.hidden = !p[b.dataset.aba] || p[b.dataset.aba] === "sem"; });
+  const espaco = window.fb.espaco; if (!espaco) return;
+  const botoes = [...document.querySelectorAll(".abas button")];
+  botoes.forEach(b => { b.hidden = !podeVerSecao(b.dataset.aba); });
+  const visiveis = botoes.filter(b => !b.hidden);
+  const ativa = botoes.find(b => b.classList.contains("ativa") && !b.hidden);
+  const alvo = ativa || visiveis[0] || null;
+  botoes.forEach(b => b.classList.toggle("ativa", !!alvo && b === alvo));
+  SECOES.forEach(([secao]) => {
+    const el = $("aba-" + secao); if (!el) return;
+    el.hidden = !alvo || alvo.dataset.aba !== secao || !podeVerSecao(secao);
+  });
+  const carregando = $("carregando");
+  if (carregando) {
+    if (!alvo) {
+      carregando.hidden = false;
+      carregando.textContent = "Você ainda não tem acesso a nenhuma seção. Peça ao dono do espaço para liberar seu acesso na aba Dados.";
+    } else if (String(carregando.textContent || "").startsWith("Você ainda não tem acesso")) {
+      carregando.hidden = true;
+    }
+  }
+  if (!podeEditarSecao("painel") && organizandoPainel) {
+    organizandoPainel = false;
+    document.body.classList.remove("organizando");
+    const btn = $("organizar-painel"); if (btn) btn.textContent = "Organizar quadrantes";
+    const ajuda = $("organizar-ajuda"); if (ajuda) ajuda.hidden = true;
+  }
+  SECOES.forEach(([secao]) => {
+    // Convidar e mudar permissões é só do dono, mesmo com "editar" em Dados.
+    const pode = secao === "dados" ? ehDonoEspaco() : podeEditarSecao(secao);
+    if (pode) return;
+    (CONTROLES_EDICAO[secao] || []).forEach(id => { const el = $(id); if (el) el.disabled = true; });
+    const caixa = $("aba-" + secao);
+    if (caixa && caixa.querySelectorAll)
+      caixa.querySelectorAll("button.editar, [data-casa], .olho, .mover").forEach(el => { el.disabled = true; });
+  });
+}
+
+// Grade do dono: permissões atuais de cada membro, carregadas do Firestore.
+let permissoesMembros = null;      // { email: { secao: "sem"|"ver"|"editar" } }
+let permissoesCarregando = false;
+let permissoesErro = "";
+function opcoesPermissao(atual) {
+  return [["sem", "Sem acesso"], ["ver", "Só ver"], ["editar", "Pode editar"]]
+    .map(([v, rotulo]) => `<option value="${v}"${v === atual ? " selected" : ""}>${rotulo}</option>`).join("");
+}
+function gradePermissoes(email) {
+  const atuais = (permissoesMembros || {})[email] || {};
+  const campos = SECOES.map(([secao, rotulo]) => {
+    const v = ["ver", "editar"].includes(atuais[secao]) ? atuais[secao] : "sem";
+    return `<label class="perm-campo"><span class="perm-rotulo">${esc(rotulo)}</span><select data-perm="${secao}" data-email="${esc(email)}" aria-label="Permissão de ${esc(nomeDaPessoa(email))} em ${esc(rotulo)}">${opcoesPermissao(v)}</select></label>`;
+  }).join("");
+  return `<div class="grade-permissoes">${campos}</div>
+    <div class="acoes perm-acoes"><button class="btn sec" data-perm-salvar="${esc(email)}">Salvar permissões</button><span class="perm-status" data-perm-status="${esc(email)}" role="status"></span></div>`;
 }
 function listaMembros() {
   const espaco = window.fb.espaco;
   const membros = (espaco && espaco.membrosEmails) || [];
-  $("lista-membros").innerHTML = membros.length
-    ? membros.map(e => `<div class="item"><div><span class="nome">${esc(nomeDaPessoa(e))}</span><small>${esc(e)} · ${e === (espaco.donoEmail || "") ? "dono do espaço" : "pode ver e lançar"}</small></div></div>`).join("")
-    : "";
-  $("convidar").disabled = !(espaco && espaco.ehDono);
+  const dono = ehDonoEspaco();
+  if (dono && permissoesMembros === null && !permissoesCarregando
+      && typeof window.fb.listarPermissoesMembros === "function") {
+    permissoesCarregando = true;
+    window.fb.listarPermissoesMembros()
+      .then(mapa => { permissoesMembros = mapa || {}; permissoesErro = ""; })
+      .catch(e => { permissoesMembros = {}; permissoesErro = (e && e.message) || "erro ao carregar"; })
+      .then(() => { permissoesCarregando = false; listaMembros(); });
+  }
+  $("lista-membros").innerHTML = membros.map(e => {
+    const ehDono = e === ((espaco && espaco.donoEmail) || "");
+    const cabeca = `<div><span class="nome">${esc(nomeDaPessoa(e))}</span><small>${esc(e)} · ${ehDono ? "dono do espaço · acesso total" : dono ? "ajuste o acesso por seção abaixo" : "membro do espaço"}</small></div>`;
+    if (!dono || ehDono) return `<div class="item">${cabeca}</div>`;
+    const corpo = permissoesMembros === null
+      ? `<p class="vazio">Carregando permissões…</p>`
+      : gradePermissoes(e);
+    return `<div class="membro-permissoes">${cabeca}${corpo}</div>`;
+  }).join("") + (dono && permissoesErro
+    ? `<p class="vazio">Não consegui carregar as permissões atuais (${esc(permissoesErro)}). Confira se as regras do Firestore já foram publicadas e recarregue a página antes de salvar.</p>` : "");
+  $("convidar").disabled = !dono;
+  $("convidar").hidden = !dono;
+  const campoConvite = $("convite-email");
+  if (campoConvite) { campoConvite.disabled = !dono; campoConvite.hidden = !dono; }
+  if (!dono) return;
+  // Mexer num select já guarda no cache: redesenhar (snapshot) não perde a escolha.
+  document.querySelectorAll("[data-perm]").forEach(sel => {
+    sel.onchange = () => {
+      if (!permissoesMembros) permissoesMembros = {};
+      const email = sel.dataset.email;
+      permissoesMembros[email] = permissoesMembros[email] || {};
+      permissoesMembros[email][sel.dataset.perm] = sel.value;
+    };
+  });
+  document.querySelectorAll("[data-perm-salvar]").forEach(btn => {
+    if (permissoesErro) btn.disabled = true; // sem carregar o atual, não sobrescreve
+    btn.onclick = async () => {
+      const email = btn.dataset.permSalvar;
+      const mapa = {};
+      SECOES.forEach(([secao]) => { mapa[secao] = "sem"; });
+      document.querySelectorAll("[data-perm]").forEach(sel => {
+        if (sel.dataset.email === email) mapa[sel.dataset.perm] = sel.value;
+      });
+      const status = [...document.querySelectorAll("[data-perm-status]")]
+        .find(el => el.dataset.permStatus === email);
+      if (typeof window.fb.salvarPermissoesMembro !== "function") {
+        alert("Não consegui salvar: recarregue a página e tente de novo."); return;
+      }
+      btn.disabled = true; btn.textContent = "Salvando…";
+      if (status) status.textContent = "";
+      try {
+        const salvo = await window.fb.salvarPermissoesMembro(email, mapa);
+        if (!permissoesMembros) permissoesMembros = {};
+        permissoesMembros[email] = salvo || mapa;
+        btn.textContent = "Salvar permissões";
+        if (status) status.textContent = "Permissões salvas ✓";
+      } catch (e) {
+        btn.textContent = "Salvar permissões";
+        alert("Não consegui salvar as permissões: " + ((e && e.message) || e));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  });
 }
 $("convidar").onclick = async () => {
   const email = $("convite-email").value.trim();
@@ -1867,6 +2004,7 @@ $("convidar").onclick = async () => {
   try {
     await window.fb.convidar(email);
     $("convite-email").value = "";
+    permissoesMembros = null;
     listaMembros();
     alert("Convite registrado. Quando a pessoa entrar no site com esse e-mail do Google, cai neste espaço.");
   } catch (e) { alert("Não consegui convidar: " + e.message); }
@@ -1877,7 +2015,8 @@ $("exportar").onclick = () => {
   const blob = new Blob([JSON.stringify({
     exportadoEm: new Date().toISOString(),
     contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
-    transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {}
+    transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {},
+    painel: dados().painel || {}, casa: dados().casa || []
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1887,7 +2026,11 @@ $("exportar").onclick = () => {
 };
 
 // ---- Estado geral ----
-function redesenhar() { aplicarPermissoes(); preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes(); listaCompromissos(); listaTransporte(); listaMembros(); }
+function redesenhar() {
+  preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes();
+  listaCompromissos(); listaTransporte(); listaMembros();
+  aplicarPermissoes(); // por último: trata aba ativa e botões dinâmicos das listas
+}
 document.addEventListener("fb-estado", () => {
   const e = window.fb.estado;
   $("carregando").hidden = e !== "iniciando" && e !== "carregando";

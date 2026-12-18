@@ -133,3 +133,19 @@ body.organizando .resumo.clicavel{cursor:grab}
 .nivel-painel{grid-column:1/-1;margin:10px 0 0;color:var(--verde);font-size:1.05rem}
 .resumo.nivel-entradas .valor{color:#0b6e4f}.resumo.nivel-saidas .valor{color:#b3261e}.resumo.nivel-compromissos .valor{color:#b8860b}
 .resumo.nivel-entradas .valor,.resumo.nivel-entradas .valor *{color:#0b6e4f!important}.resumo.nivel-saidas .valor,.resumo.nivel-saidas .valor *{color:#b3261e!important}.resumo.nivel-compromissos .valor,.resumo.nivel-compromissos .valor *{color:#b8860b!important}
+
+/* Permissões por seção (aba Dados): selects sempre na mesma linha de base,
+   mesmo quando o rótulo quebra em duas linhas. A grade alinha pelo fim
+   (align-items:end) e cada campo empurra o select pra baixo
+   (justify-content:flex-end), então rótulo de uma ou duas linhas não
+   desalinha os selects vizinhos, no desktop nem no celular. */
+.membro-permissoes{padding:14px 4px;border-top:1px solid var(--borda)}
+.membro-permissoes .nome{font-weight:600}
+.membro-permissoes small{display:block;color:var(--suave);margin-top:2px;overflow-wrap:break-word}
+.grade-permissoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:12px}
+.perm-campo{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;min-width:0;font-size:.94rem;color:var(--suave)}
+.perm-rotulo{overflow-wrap:break-word}
+.perm-campo select{display:block;width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;color:var(--texto);background:#fff}
+.perm-acoes{align-items:center}
+.perm-status{color:var(--verde);font-weight:600}
+@media (max-width:560px){.grade-permissoes{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}}
