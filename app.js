@@ -479,8 +479,8 @@ function dividasEContasDoMes(mes, visao, fim) {
   compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && compromissoValeNoMes(c, mes))
     .forEach(c => {
       if (c.tipo === "divida") {
-        const v = Math.max(0, Number(c.totalDevido) || 0);
-        if (v > 0.004) { totalDividas += v; itens.push({ nome: c.nome, detalhe: "Dívida / acordo · total ainda devido" + (c.dia ? " · parcela dia " + c.dia : ""), valor: v, grupo: "Dívidas e acordos (total devido)" }); }
+        const v = Math.min(Number(c.valor) || 0, Math.max(0, Number(c.totalDevido) || 0));
+        if (v > 0.004) { totalDividas += v; itens.push({ nome: c.nome, detalhe: "Dívida / acordo · parcela de " + mesBR(mes) + (c.dia ? " · dia " + c.dia : "") + " · ainda deve " + dinheiro(c.totalDevido, "BRL") + " no total", valor: v, grupo: "Dívidas e acordos (parcela do mês)" }); }
       } else if (c.tipo === "boleto" && c.onde !== "embutido" && !compromissoJaNaFatura(c, mes, fim)) {
         const v = Number(c.valor) || 0;
         if (v > 0.004) { totalBoletos += v; itens.push({ nome: c.nome, detalhe: "Boleto / conta de " + mesBR(mes) + (c.dia ? " · vence dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : " · conta " + ((contaPorId(c.contaId) || {}).nome || "")), valor: v, grupo: "Boletos e contas de " + mesBR(mes) }); }
