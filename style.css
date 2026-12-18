@@ -130,3 +130,4 @@ body.organizando .resumo.clicavel{cursor:grab}
 .categoria-barra{flex:1;height:10px;background:rgba(128,128,128,.18);border-radius:99px;overflow:hidden}
 .categoria-barra i{display:block;height:100%;border-radius:99px}
 .categoria-pct{flex:0 0 42px;text-align:right;color:var(--muted,#888)}
+.nivel-painel{grid-column:1/-1;margin:10px 0 0;color:var(--verde);font-size:1.05rem}

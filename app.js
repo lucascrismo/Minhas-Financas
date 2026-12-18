@@ -807,6 +807,9 @@ function painel() {
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
   html += card("dividas", "Boletos (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
     `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(div.totalBoletos, "BRL")}`);
+  const totalContasMes = div.total + totalFaturasMes;
+  detalhes["contas-mes"] = { titulo: "Contas do mês em " + mesBR(mesDiv), itens: [...div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo, valor: i.valor })), ...detalhes.faturas.itens], resumo: `Boletos/acordos ${dinheiro(div.total, "BRL")} + cartões ${dinheiro(totalFaturasMes, "BRL")} = ${dinheiro(totalContasMes, "BRL")}.` };
+  html += card("contas-mes", `Contas do mês em ${mesBR(mesDiv)} (R$)`, `<span class="negativo">${dinheiro(totalContasMes, "BRL")}</span>`, `Boletos ${dinheiro(div.total, "BRL")} · Cartões ${dinheiro(totalFaturasMes, "BRL")}`);
   detalhesPainelAtual = detalhes;
   $("resumo-cards").innerHTML = html;
   const caixaCards = $("resumo-cards");
@@ -1989,10 +1992,16 @@ function aplicarOrdemPainel() {
   });
   const cfg = dados().painel || {};
   const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
-  cards.sort((a, b) => {
-    const ia = ordem.indexOf(a.dataset.card), ib = ordem.indexOf(b.dataset.card);
-    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-  }).forEach(c => caixa.appendChild(c));
+  const niveis = { "sobrou-pra-gastar-r": "Saldos", "entrou-periodo": "Saldos", "saiu-periodo": "Saldos", "saldo-sodexo-r": "Saldos", "saldo-urbs-r": "Saldos", "credito-periodo": "Débitos", "cartoes-de-credito-r": "Débitos", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
+  const nivelDe = c => niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Saldos" : "Compromissos");
+  const ordemNivel = { Saldos: 0, "Débitos": 1, Compromissos: 2 };
+  cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
+  let nivelAtual = "";
+  cards.forEach(c => {
+    const n = nivelDe(c);
+    if (n !== nivelAtual) { nivelAtual = n; const h = document.createElement("h3"); h.className = "nivel-painel"; h.textContent = n; caixa.appendChild(h); }
+    caixa.appendChild(c);
+  });
   cards.forEach(c => {
     const oculto = ocultos.includes(c.dataset.card);
     c.classList.toggle("oculto-card", oculto);
