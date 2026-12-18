@@ -666,7 +666,7 @@ function painel() {
   const tm = totaisPeriodo(periodo, visao);
   const detalhes = {};
   const card = (detalhe, rotulo, valor, detalheTxt, extra) =>
-    `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo} · clique pra detalhar</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
+    `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
   // Lancamentos que compoem entrou/saiu/credito do periodo (mesma regra dos totais)
   const itensFluxo = fluxo => lancamentos().filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao))
     .filter(l => {
@@ -758,14 +758,22 @@ function painel() {
   html += card("saiu", `Saiu das contas ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
     "Débito, Pix e faturas pagas no período, sem gasto no vale");
   const devedor = devedorAte(fimPainel, visao);
-  detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensFluxo("credito"),
+  const mesCredDet = periodoPainel.fim.slice(0, 7);
+  const itensCredito = mesCredDet > mesAtual()
+    ? lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao))
+        .flatMap(l => parcelasDoLancamento(l).filter(p => p.mes === mesCredDet).map(p => ({ nome: l.descricao || "Compra no crédito", detalhe: "parcela em " + mesBR(mesCredDet) + " · cartão " + ((cartaoPorId(l.cartaoId) || {}).nome || "") + ((Number(l.parcelas) || 1) > 1 ? " · " + l.parcelas + "x" : " · à vista"), valor: p.valor })))
+        .sort((x, y) => y.valor - x.valor)
+    : itensFluxo("credito");
+  detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensCredito,
     resumo: `Total comprado no crédito ${periodo.rotulo}: ${dinheiro(tm.credito, "BRL")} (vai pras faturas, não saiu das contas).`, vazio: "Nenhuma compra no crédito neste período." };
   const mesCred = periodoPainel.fim.slice(0, 7);
   const creditoMes = mesCred > mesAtual()
     ? lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao))
         .reduce((s2, l) => s2 + parcelasDoLancamento(l).filter(p => p.mes === mesCred).reduce((s3, p) => s3 + p.valor, 0), 0)
     : tm.credito;
-  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? "Parcelas que caem nas faturas deste mês" : "Vão pras faturas futuras, não saíram das contas");
+  const cobradoMes = mesCred > mesAtual() ? cartoes.filter(k => naVisao(k.dono, visao)).reduce((s2, k) => s2 + faturasDoCartao(k).filter(f => f.mes === mesCred).reduce((s3, f) => s3 + Math.max(0, f.falta), 0), 0) : creditoMes;
+  const descontoMes = Math.max(0, creditoMes - cobradoMes);
+  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · desconto de adiantamento/estorno " + dinheiro(descontoMes, "BRL") : ""}` : "Vão pras faturas futuras, não saíram das contas");
   const mesFat = periodoPainel.fim.slice(0, 7);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -780,9 +788,9 @@ function painel() {
   });
   itensFaturas.sort((a, b) => b.valor - a.valor);
   const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
-  detalhes.faturas = { titulo: "Faturas a pagar em " + mesBR(mesFat), itens: itensFaturas,
+  detalhes.faturas = { titulo: "Cartões de Crédito em " + mesBR(mesFat), itens: itensFaturas,
     resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
-  html += card("faturas", `Faturas a pagar em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "Cartões + Pix no crédito do mês selecionado");
+  html += card("faturas", `Cartões de Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "Cartões + Pix no crédito do mês selecionado");
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -793,11 +801,11 @@ function painel() {
     vazio: "Nenhuma assinatura valendo neste mês. Cadastre na aba Compromissos." };
   html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "Todas as assinaturas cadastradas, incluindo embutidas");
   const mesDiv = periodoPainel.fim.slice(0, 7); const div = dividasEContasDoMes(mesDiv, visao, fimPainel);
-  detalhes.dividas = { titulo: "Dívidas e contas a pagar",
+  detalhes.dividas = { titulo: "Boletos",
     itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
     resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas embutidas ficam fora (já na outra fatura), Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
-  html += card("dividas", "Dívidas e contas a pagar (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
+  html += card("dividas", "Boletos (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
     `Dívidas ${dinheiro(div.totalDividas, "BRL")} + boletos de ${mesBR(mesDiv)} ${dinheiro(div.totalBoletos, "BRL")}`);
   detalhesPainelAtual = detalhes;
   $("resumo-cards").innerHTML = html;
