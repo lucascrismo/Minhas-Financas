@@ -27,7 +27,13 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 .abas button{background:#fff;border:1px solid var(--borda);border-radius:999px;padding:9px 16px;font-size:.98rem;cursor:pointer}
 .abas button.ativa{background:var(--verde);color:#fff;border-color:var(--verde)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:14px}
-.resumo{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:16px;min-width:0;overflow-wrap:break-word}
+.resumo{background:linear-gradient(145deg,#ffffff,#eef7f1);border:1px solid var(--borda);border-radius:16px;padding:16px;min-width:0;overflow-wrap:break-word;box-shadow:0 6px 14px rgba(20,60,40,.10),inset 0 1px 0 #fff;display:flex;flex-direction:column}
+.resumo::after{content:"$";position:absolute;right:10px;bottom:2px;font-size:3.2rem;font-weight:800;color:rgba(11,110,79,.07);pointer-events:none}
+.resumo .valor{margin-top:auto;padding-top:8px}
+.resumo:nth-child(4n+1){background:linear-gradient(145deg,#fff,#e8f6ee)}
+.resumo:nth-child(4n+2){background:linear-gradient(145deg,#fff,#eaf2ff)}
+.resumo:nth-child(4n+3){background:linear-gradient(145deg,#fff,#fff4e0)}
+.resumo:nth-child(4n+4){background:linear-gradient(145deg,#fff,#f3eaff)}
 .resumo .rotulo{color:var(--suave);font-size:.9rem}
 .resumo .valor{font-size:1.55rem;font-weight:700;margin-top:4px}
 .resumo .detalhe{color:var(--suave);font-size:.88rem;margin-top:4px}
