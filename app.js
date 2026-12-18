@@ -277,7 +277,7 @@ function gastosPorCategoria() {
       if (compromissoJaNaFatura(c, mesSel)) return;
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
       if (v <= 0.004) return;
-      const cat = c.tipo === "assinatura" ? "Assinaturas" : "Contas e boletos";
+      const cat = "Contas e boletos";
       mapa[cat] = (mapa[cat] || 0) + v;
     });
   return Object.entries(mapa).map(([nome, valor]) => ({ nome, valor })).sort((x, y) => y.valor - x.valor);
