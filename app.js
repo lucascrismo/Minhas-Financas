@@ -220,9 +220,9 @@ function totaisDoMes(mes, visao) {
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
-    if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
+    if (l.tipo === "transporte_compra") saiu += Number(l.valor) || 0;
     if (l.tipo === "cambio" && !l.pagoCartaoId) saiu += Number(l.taxaValor) || 0;
-    if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
+    if (l.tipo === "transporte_uso") { /* uso desconta so do saldo Urbs, nao do saiu do mes */ }
   });
   return { entrou, saiu, credito, sobrou: entrou - saiu };
 }
@@ -242,7 +242,7 @@ function gastosPorCategoria() {
   const mapa = {}, periodo = periodoSelecionado(), visao = $("visao").value;
   lancamentos().forEach(l => {
     if (!periodo.teste(l.data || "") || !naVisao(l.dono, visao)) return;
-    if (l.tipo !== "saida" && l.tipo !== "transporte_uso") return;
+    if (l.tipo !== "saida" && l.tipo !== "transporte_compra") return;
     if (l.forma === "vale") return;
     const cat = l.categoria || "Outros";
     mapa[cat] = (mapa[cat] || 0) + (Number(l.valor) || 0);
@@ -275,7 +275,7 @@ function renderCategorias() {
 function detalheCategoria(nome) {
   const periodo = periodoSelecionado(), visao = $("visao").value;
   const itens = lancamentos()
-    .filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao) && (l.categoria || "Outros") === nome && (l.tipo === "saida" || l.tipo === "transporte_uso") && l.forma !== "vale")
+    .filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao) && (l.categoria || "Outros") === nome && (l.tipo === "saida" || l.tipo === "transporte_compra") && l.forma !== "vale")
     .sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (Number(y.criadoEm) || 0) - (Number(x.criadoEm) || 0))
     .map(l => {
       const cartao = cartaoPorId(l.cartaoId), conta = contaPorId(l.contaId);
@@ -572,9 +572,9 @@ function totaisPeriodo(periodo, visao) {
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
-    if (l.tipo === "transporte_compra") saiu += Number(l.taxa) || 0;
+    if (l.tipo === "transporte_compra") saiu += Number(l.valor) || 0;
     if (l.tipo === "cambio" && !l.pagoCartaoId) saiu += Number(l.taxaValor) || 0;
-    if (l.tipo === "transporte_uso") saiu += Number(l.valor) || 0;
+    if (l.tipo === "transporte_uso") { /* uso desconta so do saldo Urbs, nao do saiu do mes */ }
   });
   return { entrou, saiu, credito, sobrou: entrou - saiu };
 }
@@ -634,11 +634,11 @@ function painel() {
       if (fluxo === "entrou") return l.tipo === "entrada";
       if (fluxo === "credito") return l.tipo === "saida" && l.forma === "credito";
       return (l.tipo === "saida" && l.forma !== "credito") || l.tipo === "pagamento" || l.tipo === "pagamento_pix"
-        || l.tipo === "transporte_compra" || l.tipo === "cambio" || l.tipo === "transporte_uso";
+        || l.tipo === "transporte_compra" || l.tipo === "cambio";
     })
     .sort((a, b) => (b.data || "").localeCompare(a.data || ""))
-    .map(l => ({ nome: l.descricao || l.tipo, detalhe: dataBR(l.data) + (l.categoria ? " · " + l.categoria : "") + (l.tipo === "transporte_compra" ? " · só a taxa conta no saiu" : l.tipo === "cambio" ? " · só a taxa conta no saiu" : ""),
-      valor: l.tipo === "transporte_compra" ? (Number(l.taxa) || 0) : l.tipo === "cambio" ? (Number(l.taxaValor) || 0) : (Number(l.valor) || 0) }));
+    .map(l => ({ nome: l.descricao || l.tipo, detalhe: dataBR(l.data) + (l.categoria ? " · " + l.categoria : "") + (l.tipo === "transporte_compra" ? " · abastecimento do Urbs (sai da conta de uma vez)" : l.tipo === "cambio" ? " · só a taxa conta no saiu" : ""),
+      valor: l.tipo === "transporte_compra" ? (Number(l.valor) || 0) : l.tipo === "cambio" ? (Number(l.taxaValor) || 0) : (Number(l.valor) || 0) }));
   let html = "";
   detalhes.sobrou = { titulo: "Sobrou pra gastar", resumo: `Total das contas livres em R$: ${dinheiro(disponivel, "BRL")} (sem reservado e sem vale).`,
     itens: livres.filter(c => moedasDaConta(c).includes("BRL")).map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: saldoAte(c, "BRL", fimPainel) })),
