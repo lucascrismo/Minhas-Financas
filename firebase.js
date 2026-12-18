@@ -2,7 +2,7 @@
 // Esta configuração NÃO é segredo (identifica o projeto). Quem protege os dados
 // são o login e as regras do Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, setPersistence, browserLocalPersistence, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, getDoc, setDoc, updateDoc, addDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -16,6 +16,9 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+// Sessao persistente no aparelho: reabrir o site nao deve pedir login de novo.
+// A promessa e aguardada antes de concluir que esta sem login (ver fim do arquivo).
+const persistenciaPronta = setPersistence(auth, browserLocalPersistence).catch(() => {});
 // Banco com cache no aparelho (funciona offline e sincroniza quando a internet volta)
 const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
@@ -53,10 +56,18 @@ window.addEventListener("offline", () => status("Sem internet: salvo no aparelho
 window.addEventListener("online", () => status("Reconectado ✓"));
 
 async function entrarGoogle() {
+  const provider = new GoogleAuthProvider();
   try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    await persistenciaPronta;
+    await signInWithPopup(auth, provider);
   } catch (e) {
-    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
+    // Popup bloqueado/cancelado pelo navegador (comum em navegador
+    // automatizado ou embutido): cai pro redirect, que volta pra esta
+    // pagina ja logado. Se a pessoa fechou a janela de proposito, nao insiste.
+    if (["auth/popup-blocked", "auth/cancelled-popup-request", "auth/operation-not-supported-in-this-environment"].includes(e.code)) {
+      try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
+    }
+    if (e.code !== "auth/popup-closed-by-user") {
       alert("Não foi possível entrar. Código do erro: " + e.code);
     }
   }
@@ -151,7 +162,13 @@ function salvarDados() {
   }, 500);
 }
 
-onAuthStateChanged(auth, async (user) => {
+// So depois de restaurar a sessao persistente e de processar um possivel
+// retorno do redirect e que o estado pode virar "sem-login". Antes disso
+// fica "iniciando" e a tela mostra "Verificando login...", sem piscar o login.
+async function iniciarAuth() {
+  await persistenciaPronta;
+  try { await getRedirectResult(auth); } catch (e) { /* sem redirect pendente ou erro: segue pro estado normal */ }
+  onAuthStateChanged(auth, async (user) => {
   window.fb.usuario = user;
   desenharConta(user);
   if (!user) {
@@ -171,7 +188,9 @@ onAuthStateChanged(auth, async (user) => {
     window.fb.erro = e.code || e.message;
     avisar();
   }
-});
+  });
+}
+iniciarAuth();
 
 window.fb.convidar = async email => {
   email = (email || "").trim().toLowerCase();

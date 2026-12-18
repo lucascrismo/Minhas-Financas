@@ -89,3 +89,8 @@ body.organizando .resumo.oculto-card{opacity:.35}
 .secao-comp{margin:18px 0 4px;font-size:1.02rem;color:var(--verde)}
 #lista-compromissos .lanc-linha{border-top:1px solid var(--borda);padding:2px 6px}
 #lista-compromissos .lanc-linha:nth-child(even){background:#f4f8f5}
+
+.card.clicavel{cursor:pointer}
+.card.clicavel:hover{border-color:var(--verde)}
+body.organizando .resumo.clicavel{cursor:grab}
+#versao-site{font-size:.82rem;margin-top:18px}

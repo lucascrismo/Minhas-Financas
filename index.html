@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
 <header class="topo">
@@ -51,8 +51,8 @@
       <p class="vazio">O painel inteiro volta no tempo: saldos, reservado, faturas e previsto são calculados como estavam no fim do período escolhido, a partir dos lançamentos gravados. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
       <p><button class="btn sec" id="organizar-painel">Organizar quadrantes</button> <span class="vazio" id="organizar-ajuda" hidden>Arraste um quadrante pra posição que quiser. O olho oculta/mostra. Clique em Concluir pra salvar.</span></p>
       <div class="cards" id="resumo-cards"></div>
-      <div class="card">
-        <h2>Limites dos cartões</h2>
+      <div class="card clicavel" id="card-limites" title="Clique para ver o detalhamento dos limites">
+        <h2>Limites dos cartões · clique pra detalhar</h2>
         <div id="grafico-cartoes"></div>
       </div>
     </section>
@@ -163,7 +163,8 @@
     </section>
   </div>
 
-  <p class="vazio centro" id="carregando">Carregando…</p>
+  <p class="vazio centro" id="carregando">Verificando login…</p>
+  <p class="vazio centro" id="versao-site">Versão 42</p>
 </main>
 
 <dialog id="dlg-conta">
@@ -295,7 +296,7 @@
   <label>Limite disponível hoje, conforme o app do banco (opcional)
     <input id="dk-disponivel" type="number" step="0.01" inputmode="decimal" placeholder="Ex.: 15,86">
   </label>
-  <p class="vazio">Informe o disponível que o banco mostra agora: ele vira a base e passa a se mexer sozinho — compra nova desconta, pagamento de fatura libera, e o que sobrar do crédito extra soma no disponível.</p>
+  <p class="vazio">Informe o disponível que o app do banco mostra <strong>agora</strong> e salve: ele vira a base recalibrada. Os lançamentos que já existem são considerados já refletidos nesse valor e <strong>não descontam de novo</strong>; só compras, pagamentos e crédito extra feitos depois de salvar mexem no disponível. Se o número ficar estranho, informe o valor atual do app outra vez e salve para recalibrar.</p>
   <label>Crédito extra / saldo positivo (pagamento antecipado)
     <input id="dk-extra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
@@ -345,6 +346,7 @@
       <option value="credito">Crédito (cartão)</option>
       <option value="dinheiro">Dinheiro em espécie</option>
       <option value="beneficio">Vale / benefício</option>
+      <option value="transporte">Transporte (Urbs)</option>
       <option value="saque">Saque em caixa eletrônico</option>
       <option value="outro">Outro</option>
     </select>
@@ -421,6 +423,10 @@
     <label>Valor mensal / da parcela <input id="dcomp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label>Dia de vencimento / cobrança <input id="dcomp-dia" type="number" min="1" max="31" step="1"></label>
   </div>
+  <label>Começa a pagar em (mês/ano)
+    <input id="dcomp-mes-inicio" type="month">
+  </label>
+  <p class="vazio">Ex.: conta de luz que vence dia 5, mas a primeira é em janeiro: escolha janeiro aqui e ela não entra nas previstas nem nas dívidas de dezembro. Deixe vazio se já vale todo mês.</p>
   <div class="grade2">
     <label>Onde cobra
       <select id="dcomp-onde">
@@ -486,7 +492,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=40"></script>
-<script type="module" src="firebase.js?v=34&x=15"></script>
+<script src="app.js?v=42"></script>
+<script type="module" src="firebase.js?v=42"></script>
 </body>
 </html>

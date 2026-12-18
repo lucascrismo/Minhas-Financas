@@ -102,6 +102,13 @@ function saldoAtual(conta, moeda) {
 }
 const mesAtual = () => hoje().slice(0, 7);
 const compromissos = () => dados().compromissos || [];
+// Compromisso mensal com mes de inicio (ex.: Luz dia 5 comecando em jan/2027):
+// antes desse mes ele nao entra em previsto, dividas nem total do periodo.
+// Sem o campo (cadastro antigo), vale sempre, como antes.
+const compromissoValeNoMes = (c, mes) => !c.mesInicio || !mes || mes >= c.mesInicio;
+const compromissoJaNaFatura = (c, mes, fim) => c.onde === "cartao" && lancamentos().some(l => l.compromissoId === c.id
+  && l.tipo === "saida" && l.forma === "credito" && (!fim || (l.data || "") <= fim)
+  && parcelasDoLancamento(l).some(pc => pc.mes === mes));
 const cartaoPorId = id => dados().cartoes.find(k => k.id === id);
 function somarMes(mes, n) {
   const [a, m] = mes.split("-").map(Number);
@@ -146,15 +153,22 @@ function faturasDoCartao(cartao, fim) {
       mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
       mapa[l.faturaMes].pago += Number(l.valor) || 0;
     });
-  let extra = Number(cartao.creditoExtra) || 0;
-  // Pagamento a maior numa fatura vira crédito extra pras seguintes
+  // Credito extra tem origem: manual/pagamento a maior e adiantamento;
+  // estorno maior que a fatura so cancela compra, nao e adiantamento.
+  // Separar as origens evita inflar o grafico de limites com estorno.
+  const pools = { adiant: Number(cartao.creditoExtra) || 0, estorno: 0 };
   const ordenadas = Object.values(mapa).sort((a, b) => a.mes.localeCompare(b.mes));
-  ordenadas.forEach(f => { if (f.total < 0) { extra += -f.total; f.total = 0; } if (f.pago > f.total) { extra += f.pago - f.total; f.pago = f.total; } });
+  ordenadas.forEach(f => {
+    if (f.total < 0) { pools.estorno += -f.total; f.total = 0; }
+    if (f.pago > f.total) { pools.adiant += f.pago - f.total; f.pago = f.total; }
+  });
   return ordenadas.map(f => {
     const bruto = Math.max(0, f.total - f.pago);
-    const abatido = Math.min(extra, bruto);
-    extra -= abatido;
-    return { ...f, abatido, falta: bruto - abatido, extraRestante: extra };
+    const abatidoEstorno = Math.min(pools.estorno, bruto); pools.estorno -= abatidoEstorno;
+    const abatidoAdiant = Math.min(pools.adiant, bruto - abatidoEstorno); pools.adiant -= abatidoAdiant;
+    const abatido = abatidoEstorno + abatidoAdiant;
+    return { ...f, abatido, abatidoAdiant, falta: bruto - abatido,
+      extraRestante: pools.adiant + pools.estorno, extraRestanteAdiant: pools.adiant };
   });
 }
 const saldoDevedor = cartao => faturasDoCartao(cartao).reduce((s, f) => s + f.falta, 0);
@@ -232,7 +246,8 @@ function corSugerida(nome) {
 function adiantamentoTotal(k) {
   // Tudo que entrou como crédito extra: o que já abateu faturas + o que ainda sobra.
   const fs = faturasDoCartao(k);
-  return fs.reduce((s, f) => s + (f.abatido || 0), 0) + creditoExtraRestante(k);
+  if (!fs.length) return Number(k.creditoExtra) || 0;
+  return fs.reduce((s, f) => s + (f.abatidoAdiant || 0), 0) + (fs[fs.length - 1].extraRestanteAdiant || 0);
 }
 function disponivelExibido(k) {
   if (k.limiteDisponivel != null) return Math.max(0, limiteDisponivelAtual(k));
@@ -304,15 +319,12 @@ function previstoMes(mes, visao, fim) {
       total += f.falta; partes.push(`fatura ${k.nome} ${dinheiro(f.falta, "BRL")}`); itens.push({ nome: "Fatura " + k.nome, detalhe: "cartão de crédito · vence dia " + (k.vencimento || "?"), valor: f.falta });
     });
   });
-  compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido")
+  compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido" && compromissoValeNoMes(c, mes))
     .forEach(c => {
       // Divida quitada nao entra; compromisso no cartao ja lancado na fatura
       // do mes ja esta na fatura acima, nao conta duas vezes.
       if (c.tipo === "divida" && (Number(c.totalDevido) || 0) <= 0.004) return;
-      const jaNaFatura = c.onde === "cartao" && lancamentos().some(l => l.compromissoId === c.id
-        && l.tipo === "saida" && l.forma === "credito" && (!fim || (l.data || "") <= fim)
-        && parcelasDoLancamento(l).some(pc => pc.mes === mes));
-      if (jaNaFatura) return;
+      if (compromissoJaNaFatura(c, mes, fim)) return;
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
       if (v > 0.004) { total += v; partes.push(`${c.nome} ${dinheiro(v, "BRL")}`); itens.push({ nome: c.nome, detalhe: (TIPOS_COMP[c.tipo] || c.tipo) + (c.dia ? " · dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : c.onde === "conta" ? " · conta " + ((contaPorId(c.contaId) || {}).nome || "") : ""), valor: v }); }
     });
@@ -324,6 +336,39 @@ function previstoMes(mes, visao, fim) {
 }
 
 
+// Desenho do card "Dividas e contas a pagar" (sem dupla contagem):
+//  - dividas/acordos: total ainda devido (estoque da divida);
+//  - boletos/contas do MES de referencia: o valor daquele mes (fluxo do mes),
+//    respeitando mesInicio, fora embutido e fora o que ja esta na fatura do
+//    cartao daquele mes (esse ja aparece em Faturas a pagar/previsto);
+//  - assinaturas ficam no card proprio; Pix no credito fica em Faturas a
+//    pagar; Contas previstas e o mes SEGUINTE, entao nao duplica com este.
+function dividasEContasDoMes(mes, visao, fim) {
+  const itens = [];
+  let totalDividas = 0, totalBoletos = 0;
+  compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && compromissoValeNoMes(c, mes))
+    .forEach(c => {
+      if (c.tipo === "divida") {
+        const v = Math.max(0, Number(c.totalDevido) || 0);
+        if (v > 0.004) { totalDividas += v; itens.push({ nome: c.nome, detalhe: "Dívida / acordo · total ainda devido" + (c.dia ? " · parcela dia " + c.dia : ""), valor: v, grupo: "Dívidas e acordos (total devido)" }); }
+      } else if (c.tipo === "boleto" && c.onde !== "embutido" && !compromissoJaNaFatura(c, mes, fim)) {
+        const v = Number(c.valor) || 0;
+        if (v > 0.004) { totalBoletos += v; itens.push({ nome: c.nome, detalhe: "Boleto / conta de " + mesBR(mes) + (c.dia ? " · vence dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : " · conta " + ((contaPorId(c.contaId) || {}).nome || "")), valor: v, grupo: "Boletos e contas de " + mesBR(mes) }); }
+      }
+    });
+  itens.sort((a, b) => a.grupo.localeCompare(b.grupo) || b.valor - a.valor);
+  return { total: totalDividas + totalBoletos, totalDividas, totalBoletos, itens };
+}
+// Dialogo generico de detalhamento de quadrante (reusa o das previstas).
+function abrirDetalhePainel(titulo, itens, resumo, vazio) {
+  $("dpr-titulo").textContent = titulo;
+  $("dpr-lista").innerHTML = itens && itens.length ? itens.map(i => `
+      <div class="item"><div><span class="nome">${esc(i.nome)}</span><small>${esc(i.detalhe || "")}</small></div>
+      <div class="direita"><span class="saldo">${i.valor == null ? "" : dinheiro(i.valor, i.moeda || "BRL")}</span></div></div>`).join("")
+    : `<p class="vazio">${esc(vazio || "Nada por aqui neste período.")}</p>`;
+  $("dpr-resumo").textContent = resumo || "";
+  $("dlg-previsto").showModal();
+}
 function saldoAte(conta, moeda, fim) {
   const inicial = saldosDaConta(conta).find(s => s.moeda === moeda);
   // Antes da data do saldo inicial a conta ainda nao existia no site: zero.
@@ -359,7 +404,9 @@ function devedorAte(fim, visao) {
     const pago = lancamentos().filter(l => l.tipo === "pagamento" && l.cartaoId === k.id && (l.data || "") <= fim)
       .reduce((s, l) => s + (Number(l.valor) || 0), 0);
     const extra = Number(k.creditoExtra) || 0;
-    total += Math.max(0, futuras - Math.max(0, pago + extra - vencidas));
+    const estornado = lancamentos().filter(l => l.tipo === "estorno" && l.cartaoId === k.id && (l.data || "") <= fim)
+      .reduce((s, l) => s + (Number(l.valor) || 0), 0);
+    total += Math.max(0, futuras - Math.max(0, pago + extra + estornado - vencidas));
   });
   pixCreditos().filter(l => naVisao(l.dono, visao) && (l.data || "") <= fim).forEach(l => {
     const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fim)
@@ -414,70 +461,175 @@ function ajustarPeriodo() {
   painel();
 }
 ["periodo-tipo", "periodo-mes", "periodo-ano", "periodo-inicio", "periodo-fim"].forEach(id => { $(id).onchange = ajustarPeriodo; });
+let detalhesPainelAtual = {};
+function clicarQuadrante(id) {
+  if (organizandoPainel) return;
+  const d = detalhesPainelAtual[id];
+  if (d) abrirDetalhePainel(d.titulo, d.itens, d.resumo, d.vazio);
+}
 function painel() {
   const visao = $("visao").value;
   const periodoPainel = periodoSelecionado();
   const fimPainel = periodoPainel.fim > hoje() ? hoje() : periodoPainel.fim;
+  const mesRef = fimPainel.slice(0, 7);
   const contas = dados().contas, cartoes = dados().cartoes;
   const livres = contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c) && !contaVale(c));
   const reservadas = contas.filter(c => naVisao(c.dono, visao) && contaReservada(c));
   const disponivel = livres.reduce((s, c) => s + (moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : 0), 0);
-  const proxMes = somarMes(fimPainel.slice(0, 7), 1);
+  const proxMes = somarMes(mesRef, 1);
   const previsto = previstoMes(proxMes, visao, fimPainel);
   const historico = fimPainel < hoje();
   const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
+  const periodo = periodoSelecionado();
+  const tm = totaisPeriodo(periodo, visao);
+  const detalhes = {};
+  const card = (detalhe, rotulo, valor, detalheTxt, extra) =>
+    `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo} · clique pra detalhar</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
+  // Lancamentos que compoem entrou/saiu/credito do periodo (mesma regra dos totais)
+  const itensFluxo = fluxo => lancamentos().filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao))
+    .filter(l => {
+      const conta = contaPorId(l.contaId);
+      if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return false;
+      if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return false;
+      if (fluxo === "entrou") return l.tipo === "entrada";
+      if (fluxo === "credito") return l.tipo === "saida" && l.forma === "credito";
+      return (l.tipo === "saida" && l.forma !== "credito") || l.tipo === "pagamento" || l.tipo === "pagamento_pix"
+        || l.tipo === "transporte_compra" || l.tipo === "cambio" || l.tipo === "transporte_uso";
+    })
+    .sort((a, b) => (b.data || "").localeCompare(a.data || ""))
+    .map(l => ({ nome: l.descricao || l.tipo, detalhe: dataBR(l.data) + (l.categoria ? " · " + l.categoria : "") + (l.tipo === "transporte_compra" ? " · só a taxa conta no saiu" : l.tipo === "cambio" ? " · só a taxa conta no saiu" : ""),
+      valor: l.tipo === "transporte_compra" ? (Number(l.taxa) || 0) : l.tipo === "cambio" ? (Number(l.taxaValor) || 0) : (Number(l.valor) || 0) }));
   let html = "";
-  html += `<div class="resumo"><div class="rotulo">Sobrou pra gastar (R$)</div><div class="valor ${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</div><div class="detalhe">Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado</div></div>`;
-  const periodoTopo = periodoSelecionado();
-  const tmTopo = totaisPeriodo(periodoTopo, visao);
-  html += `<div class="resumo"><div class="rotulo">Entrou ${esc(periodoTopo.rotulo)} (R$)</div><div class="valor positivo">${dinheiro(tmTopo.entrou, "BRL")}</div><div class="detalhe">Entradas lançadas no período, sem a recarga do vale</div></div>`;
+  detalhes.sobrou = { titulo: "Sobrou pra gastar", resumo: `Total das contas livres em R$: ${dinheiro(disponivel, "BRL")} (sem reservado e sem vale).`,
+    itens: livres.filter(c => moedasDaConta(c).includes("BRL")).map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: saldoAte(c, "BRL", fimPainel) })),
+    vazio: "Nenhuma conta livre em R$ cadastrada." };
+  html += card("sobrou", "Sobrou pra gastar (R$)", `<span class="${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</span>`,
+    `Saldo das contas livres${livres.length ? " (" + livres.map(c => esc(c.nome)).join(", ") + ")" : ""}, sem o reservado`);
+  detalhes.entrou = { titulo: "Entrou " + periodo.rotulo, itens: itensFluxo("entrou"),
+    resumo: `Total que entrou ${periodo.rotulo}: ${dinheiro(tm.entrou, "BRL")} (sem a recarga do vale).`, vazio: "Nenhuma entrada lançada neste período." };
+  html += card("entrou", `Entrou ${esc(periodo.rotulo)} (R$)`, `<span class="positivo">${dinheiro(tm.entrou, "BRL")}</span>`,
+    "Entradas lançadas no período, sem a recarga do vale");
   const vales = contas.filter(c => naVisao(c.dono, visao) && contaVale(c));
   if (vales.length) vales.forEach(c => {
-    html += `<div class="resumo"><div class="rotulo">Saldo ${esc(c.nome)} (R$)</div><div class="valor positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div><div class="detalhe">Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}</div></div>`;
-  }); else html += `<div class="resumo"><div class="rotulo">Saldo Sodexo (R$)</div><div class="valor">R$ 0,00</div><div class="detalhe">Cadastre a conta Sodexo como Benefício (vale) na aba Contas</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Saldo Urbs (R$)</div><div class="valor positivo">${dinheiro(saldoTransporte(), "BRL")}</div><div class="detalhe">Cartão de transporte · aba Transporte</div></div>`;
-  html += `<div class="resumo clicavel" id="card-previsto" title="Clique para ver o detalhamento"><div class="rotulo">Contas previstas em ${mesBR(proxMes)} (R$) · clique pra detalhar</div><div class="valor">${dinheiro(previsto.total, "BRL")}</div><div class="detalhe">${previsto.itens.length ? previsto.itens.length + (previsto.itens.length === 1 ? " conta prevista" : " contas previstas") + " · toque pra ver uma a uma" : "Nada previsto ainda"}</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}</div><div class="valor ${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</div><div class="detalhe">${faltaCompletar > 0.004 ? "Previsto menos o que sobrou pra gastar; o salário que entrar cobre o resto" : "O que sobrou pra gastar já cobre o previsto do mês que vem"}</div></div>`;
+    const chave = "sodexo-" + c.id;
+    detalhes[chave] = { titulo: "Saldo " + c.nome, resumo: "Vale fica fora do sobrou pra gastar e do entrou/saiu.",
+      itens: [{ nome: "Refeição", detalhe: c.nome, valor: saldoBolso(c, "refeicao", fimPainel) },
+              { nome: "Alimentação", detalhe: c.nome, valor: saldoBolso(c, "alimentacao", fimPainel) }] };
+    html += card(chave, `Saldo ${esc(c.nome)} (R$)`, `<span class="positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</span>`,
+      `Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}`);
+  }); else {
+    detalhes["sodexo-vazio"] = { titulo: "Saldo Sodexo", itens: [], vazio: "Cadastre a conta Sodexo como Benefício (vale) na aba Contas, com os saldos de refeição e alimentação separados." };
+    html += card("sodexo-vazio", "Saldo Sodexo (R$)", "R$ 0,00", "Cadastre a conta Sodexo como Benefício (vale) na aba Contas");
+  }
+  detalhes.urbs = { titulo: "Saldo Urbs", resumo: `Saldo atual do cartão de transporte: ${dinheiro(saldoTransporte(), "BRL")} (saldo inicial ${dinheiro((dados().transporte || {}).saldoInicial, "BRL")} + compras de saldo − usos).`,
+    itens: lancamentos().filter(l => l.tipo === "transporte_compra" || l.tipo === "transporte_uso")
+      .sort((a, b) => (b.data || "").localeCompare(a.data || ""))
+      .map(l => ({ nome: l.descricao || (l.tipo === "transporte_compra" ? "Compra de saldo" : "Uso Urbs"),
+        detalhe: dataBR(l.data) + (l.tipo === "transporte_compra" ? " · compra de saldo (taxa " + dinheiro(l.taxa, "BRL") + " fora do saldo)" : " · uso/passagem"),
+        valor: l.tipo === "transporte_compra" ? (Number(l.valorSaldo) || 0) : -(Number(l.valor) || 0) })),
+    vazio: "Nenhuma compra ou uso de transporte lançado ainda." };
+  html += card("urbs", "Saldo Urbs (R$)", `<span class="positivo">${dinheiro(saldoTransporte(), "BRL")}</span>`, "Cartão de transporte · aba Transporte");
+  detalhes.previsto = { titulo: "Contas previstas em " + mesBR(proxMes), itens: previsto.itens,
+    resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual, respeitando o mês de início de cada um." : ""}`,
+    vazio: "Nada previsto ainda. Cadastre boletos, assinaturas e dívidas na aba Compromissos e elas aparecem aqui." };
+  html += card("previsto", `Contas previstas em ${mesBR(proxMes)} (R$)`, dinheiro(previsto.total, "BRL"),
+    previsto.itens.length ? previsto.itens.length + (previsto.itens.length === 1 ? " conta prevista" : " contas previstas") + " · toque pra ver uma a uma" : "Nada previsto ainda",
+    ` id="card-previsto"`);
+  detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar pro mês que vem" : "Folga pro mês que vem", itens: previsto.itens,
+    resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") + " (o salário que entrar cobre o resto)" : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
+    vazio: "Nada previsto pro mês que vem ainda." };
+  html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar pro mês que vem (R$)" : "Folga pro mês que vem (R$)"}`,
+    `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</span>`,
+    faltaCompletar > 0.004 ? "Previsto menos o que sobrou pra gastar; o salário que entrar cobre o resto" : "O que sobrou pra gastar já cobre o previsto do mês que vem");
   const porMoedaReservado = {};
   reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAte(c, s.moeda, fimPainel); }));
   Object.keys(porMoedaReservado).forEach(m => {
-    html += `<div class="resumo"><div class="rotulo">Reservado (${esc(m)})</div><div class="valor">${dinheiro(porMoedaReservado[m], m)}</div><div class="detalhe">${reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", ")}</div></div>`;
+    const chave = "reservado-" + m;
+    detalhes[chave] = { titulo: "Reservado (" + m + ")", resumo: "Saldo reservado não entra no disponível pra gastar.",
+      itens: reservadas.filter(c => moedasDaConta(c).includes(m)).map(c => ({ nome: c.nome, detalhe: (c.reservadoPara || "reservado") + " · " + nomeDoDono(c.dono), valor: saldoAte(c, m, fimPainel), moeda: m })) };
+    html += card(chave, `Reservado (${esc(m)})`, dinheiro(porMoedaReservado[m], m),
+      reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", "));
   });
-  // outras moedas livres (alem do BRL ja mostrado)
   const moedasLivres = [...new Set(livres.flatMap(c => moedasDaConta(c)))].filter(m => m !== "BRL");
   moedasLivres.forEach(m => {
-    html += `<div class="resumo"><div class="rotulo">Disponível (${esc(m)})</div><div class="valor">${dinheiro(livres.reduce((s, c) => s + (moedasDaConta(c).includes(m) ? saldoAte(c, m, fimPainel) : 0), 0), m)}</div><div class="detalhe">Contas livres</div></div>`;
+    const chave = "disponivel-" + m;
+    const totalM = livres.reduce((s, c) => s + (moedasDaConta(c).includes(m) ? saldoAte(c, m, fimPainel) : 0), 0);
+    detalhes[chave] = { titulo: "Disponível (" + m + ")", itens: livres.filter(c => moedasDaConta(c).includes(m))
+      .map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: saldoAte(c, m, fimPainel), moeda: m })) };
+    html += card(chave, `Disponível (${esc(m)})`, dinheiro(totalM, m), "Contas livres");
   });
   const investido = contas.filter(c => naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.investido) || 0), 0);
-  if (investido > 0.004) html += `<div class="resumo"><div class="rotulo">Guardado em investimento (R$)</div><div class="valor">${dinheiro(investido, "BRL")}</div><div class="detalhe">Não entra no saldo em caixa até resgatar</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Contas</div><div class="valor">${contas.length}</div><div class="detalhe">${contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas"}</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Cartões</div><div class="valor">${cartoes.length}</div><div class="detalhe">${cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões"}</div></div>`;
-  const periodo = periodoSelecionado();
-  const tm = totaisPeriodo(periodo, visao);
-  html += `<div class="resumo"><div class="rotulo">Saiu das contas ${esc(periodo.rotulo)} (R$)</div><div class="valor negativo">${dinheiro(tm.saiu, "BRL")}</div><div class="detalhe">Débito, Pix e faturas pagas no período, sem gasto no vale</div></div>`;
+  if (investido > 0.004) {
+    detalhes.investido = { titulo: "Guardado em investimento", resumo: "Não entra no saldo em caixa até resgatar.",
+      itens: contas.filter(c => naVisao(c.dono, visao) && (Number(c.investido) || 0) > 0.004)
+        .map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: Number(c.investido) || 0 })) };
+    html += card("investido", "Guardado em investimento (R$)", dinheiro(investido, "BRL"), "Não entra no saldo em caixa até resgatar");
+  }
+  detalhes.contas = { titulo: "Contas", itens: contas.map(c => ({ nome: c.nome, detalhe: (TIPOS[c.tipo] || c.tipo) + " · " + nomeDoDono(c.dono) + (c.reservado ? " · reservado" : ""),
+    valor: moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : null })), vazio: "Cadastre a primeira na aba Contas." };
+  html += card("contas", "Contas", String(contas.length), contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas");
+  detalhes.cartoes = { titulo: "Cartões", itens: cartoes.map(k => ({ nome: k.nome, detalhe: "fecha dia " + (k.fechamento || "?") + " · vence dia " + (k.vencimento || "?") + " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro(disponivelExibido(k), "BRL"), valor: saldoDevedor(k) })),
+    resumo: "Valor ao lado é o saldo devedor de cada cartão.", vazio: "Cadastre na aba Cartões." };
+  html += card("cartoes", "Cartões", String(cartoes.length), cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões");
+  detalhes.saiu = { titulo: "Saiu das contas " + periodo.rotulo, itens: itensFluxo("saiu"),
+    resumo: `Total que saiu das contas ${periodo.rotulo}: ${dinheiro(tm.saiu, "BRL")} (débito, Pix, faturas pagas, uso Urbs e taxas; sem gasto no vale).`, vazio: "Nada saiu das contas neste período." };
+  html += card("saiu", `Saiu das contas ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
+    "Débito, Pix e faturas pagas no período, sem gasto no vale");
   const devedor = devedorAte(fimPainel, visao);
-  html += `<div class="resumo"><div class="rotulo">Compras no crédito ${esc(periodo.rotulo)} (R$)</div><div class="valor">${dinheiro(tm.credito, "BRL")}</div><div class="detalhe">Vão pras faturas futuras, não saíram das contas</div></div>`;
-  html += `<div class="resumo"><div class="rotulo">Faturas a pagar (R$)</div><div class="valor negativo">${dinheiro(devedor, "BRL")}</div><div class="detalhe">Cartões + Pix no crédito, meses seguintes</div></div>`;
-  const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false &&
-    naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.valor) || 0), 0);
-  html += `<div class="resumo"><div class="rotulo">Assinaturas por mês (R$)</div><div class="valor">${dinheiro(assin, "BRL")}</div><div class="detalhe">Streaming e assinaturas ativas</div></div>`;
-  const dividas = compromissos().filter(c => c.tipo === "divida" &&
-    naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.totalDevido) || 0), 0);
-  html += `<div class="resumo"><div class="rotulo">Dívidas / acordos (R$)</div><div class="valor negativo">${dinheiro(dividas, "BRL")}</div><div class="detalhe">Total ainda devido</div></div>`;
+  detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensFluxo("credito"),
+    resumo: `Total comprado no crédito ${periodo.rotulo}: ${dinheiro(tm.credito, "BRL")} (vai pras faturas, não saiu das contas).`, vazio: "Nenhuma compra no crédito neste período." };
+  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(tm.credito, "BRL"), "Vão pras faturas futuras, não saíram das contas");
+  const itensFaturas = [];
+  cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
+    faturasDoCartao(k, fimPainel).filter(f => f.mes > mesRef && f.falta > 0.004)
+      .forEach(f => itensFaturas.push({ nome: "Fatura " + k.nome + " de " + mesBR(f.mes), detalhe: "vence dia " + (k.vencimento || "?"), valor: f.falta }));
+  });
+  pixCreditos().filter(l => naVisao(l.dono, visao) && (l.data || "") <= fimPainel).forEach(l => {
+    const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fimPainel)
+      .reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const restante = Math.max(0, (Number(l.totalPagar) || 0) - pago);
+    if (restante > 0.004) itensFaturas.push({ nome: l.descricao || "Pix no crédito", detalhe: "Pix no crédito ainda devido", valor: restante });
+  });
+  itensFaturas.sort((a, b) => b.valor - a.valor);
+  detalhes.faturas = { titulo: "Faturas a pagar", itens: itensFaturas,
+    resumo: `Total a pagar nos meses seguintes: ${dinheiro(devedor, "BRL")} (cartões + Pix no crédito).`, vazio: "Nenhuma fatura futura a pagar." };
+  html += card("faturas", "Faturas a pagar (R$)", `<span class="negativo">${dinheiro(devedor, "BRL")}</span>`, "Cartões + Pix no crédito, meses seguintes");
+  const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao) && compromissoValeNoMes(c, mesRef));
+  const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
+  detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
+    itens: assinLista.slice().sort((a, b) => (Number(b.valor) || 0) - (Number(a.valor) || 0)).map(c => ({ nome: c.nome,
+      detalhe: (c.dia ? "cobra dia " + c.dia + " · " : "") + (c.onde === "embutido" ? "embutido em " + (c.embutidoEm || "outra fatura") + " (já dentro dela, não soma de novo no previsto)" : c.onde === "cartao" ? "no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : "conta " + ((contaPorId(c.contaId) || {}).nome || "")),
+      valor: Number(c.valor) || 0 })),
+    resumo: `Total de assinaturas em ${mesBR(mesRef)}: ${dinheiro(assin, "BRL")} por mês, incluindo as embutidas em outra fatura (essas não somam de novo nas contas previstas).`,
+    vazio: "Nenhuma assinatura valendo neste mês. Cadastre na aba Compromissos." };
+  html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "Streaming e assinaturas ativas em " + mesBR(mesRef));
+  const div = dividasEContasDoMes(mesRef, visao, fimPainel);
+  detalhes.dividas = { titulo: "Dívidas e contas a pagar",
+    itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
+    resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas ficam no card próprio, Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
+    vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
+  html += card("dividas", "Dívidas e contas a pagar (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
+    `Dívidas ${dinheiro(div.totalDividas, "BRL")} + boletos de ${mesBR(mesRef)} ${dinheiro(div.totalBoletos, "BRL")}`);
+  detalhesPainelAtual = detalhes;
   $("resumo-cards").innerHTML = html;
-  const cardPrev = document.getElementById("card-previsto");
-  if (cardPrev) cardPrev.onclick = () => {
-    if (organizandoPainel) return;
-    $("dpr-titulo").textContent = "Contas previstas em " + mesBR(proxMes);
-    $("dpr-lista").innerHTML = previsto.itens.length ? previsto.itens.map(i => `
-      <div class="item"><div><span class="nome">${esc(i.nome)}</span><small>${esc(i.detalhe)}</small></div>
-      <div class="direita"><span class="saldo">${dinheiro(i.valor, "BRL")}</span></div></div>`).join("")
-      : `<p class="vazio">Nada previsto ainda. Cadastre boletos, assinaturas e dívidas na aba Compromissos e elas aparecem aqui.</p>`;
-    $("dpr-resumo").textContent = `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual." : ""}`;
-    $("dlg-previsto").showModal();
-  };
+  const caixaCards = $("resumo-cards");
+  if (caixaCards.children) [...caixaCards.children].forEach(c => {
+    if (c.dataset && c.dataset.detalhe) c.onclick = () => clicarQuadrante(c.dataset.detalhe);
+  });
   aplicarOrdemPainel();
   graficoCartoes(visao, fimPainel);
+  const cardLimites = $("card-limites");
+  if (cardLimites) cardLimites.onclick = () => {
+    if (organizandoPainel) return;
+    abrirDetalhePainel("Limites dos cartões",
+      cartoes.filter(k => naVisao(k.dono, visao)).map(k => {
+        const adiant = adiantamentoTotal(k), disp = disponivelExibido(k);
+        const usado = Math.max(0, (Number(k.limite) || 0) + adiant - disp);
+        return { nome: k.nome, detalhe: "limite total " + dinheiro(k.limite, "BRL") + (adiant > 0.004 ? " · com adiantamento " + dinheiro((Number(k.limite) || 0) + adiant, "BRL") : "") + " · utilizado " + dinheiro(usado, "BRL") + " · saldo devedor " + dinheiro(saldoDevedor(k), "BRL"), valor: disp };
+      }),
+      "Valor ao lado é o limite disponível de cada cartão (base do app do banco recalibrada ao salvar o cartão, ajustada por compras e pagamentos depois disso).",
+      "Nenhum cartão cadastrado ainda.");
+  };
 }
 
 // ---- Contas ----
@@ -655,7 +807,7 @@ function abrirCartao(id) {
   $("dk-limite").value = k.limite ?? "";
   $("dk-extra").value = k.creditoExtra ?? "";
   $("dk-cor").value = k.cor || corSugerida(k.nome);
-  $("dk-disponivel").value = k.limiteDisponivel ?? "";
+  $("dk-disponivel").value = k.limiteDisponivel == null ? "" : (Number(k.limiteDisponivel) || 0).toFixed(2);
   $("dk-disponivel").oninput = () => { disponivelEditado = true; };
   preencherDonos(); $("dk-dono").value = donoNormalizado(k.dono);
   $("dk-obs").value = k.obs || "";
@@ -687,9 +839,15 @@ $("dk-salvar").onclick = () => {
     dono: $("dk-dono").value, obs: $("dk-obs").value.trim()
   };
   const anteriorCartao = dados().cartoes.find(x => x.id === cartao.id) || {};
-  if (cartao.limiteDisponivel != null && disponivelEditado) {
-    // Só recalibra a base quando o disponível do app é informado de novo;
-    // editar nome/extra sem mexer nele mantém os ajustes já acumulados.
+  // Recalibra a base quando o disponivel do app e informado de novo (campo
+  // editado) OU quando a base guardada esta inconsistente (disponivel
+  // calculado negativo: lancamento antigo ja refletido no app descontando
+  // de novo, caso Nomad). Recalibrar grava devedorBase/extraBase de agora,
+  // entao o disponivel exibido passa a ser exatamente o informado e so
+  // compras/pagamentos posteriores mexem nele. Edicao comum com base
+  // consistente nao recalibra, pra nao perder os ajustes acumulados.
+  const baseInconsistente = anteriorCartao.limiteDisponivel != null && limiteDisponivelAtual(anteriorCartao) < -0.004;
+  if (cartao.limiteDisponivel != null && (disponivelEditado || baseInconsistente)) {
     cartao.limiteDisponivelData = hoje();
     cartao.devedorBase = saldoDevedor(cartao);
     cartao.extraBase = creditoExtraRestante(cartao);
@@ -768,7 +926,7 @@ const CATEGORIAS = {
   pagamento_pix: ["Pix no crédito"],
   cambio: ["Conversão de moeda"]
 };
-const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", credito: "Crédito", saque: "Saque", outro: "Outro" };
+const FORMAS = { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", beneficio: "Vale / benefício", transporte: "Transporte (Urbs)", credito: "Crédito", saque: "Saque", outro: "Outro" };
 if (!$("filtro-mes").value) $("filtro-mes").value = mesAtual();
 function periodoLancamentos() {
   const tipo = $("lanc-periodo-tipo").value;
@@ -859,8 +1017,9 @@ function ajustarFormularioLanc() {
   const credito = tipo === "saida" && forma === "credito";
   const pix = tipo === "saida" && forma === "pix";
   const saque = tipo === "saida" && forma === "saque";
+  const urbs = tipo === "saida" && forma === "transporte";
   const especial = ["detalhe", "transporte_uso"].includes(tipo);
-  $("dl-categoria-box").hidden = tipo === "transferencia" || saque;
+  $("dl-categoria-box").hidden = tipo === "transferencia" || saque || tipo === "estorno" || (tipo === "entrada" && $("dl-eh-estorno").checked);
   $("dl-forma-box").hidden = tipo !== "saida";
   const ehEstorno = tipo === "estorno" || (tipo === "entrada" && $("dl-eh-estorno").checked);
   $("dl-estorno-check-box").hidden = tipo !== "entrada";
@@ -871,16 +1030,16 @@ function ajustarFormularioLanc() {
   }
   $("dl-origem-box").hidden = tipo !== "entrada" || ehEstorno;
   // Conta de origem: some no credito (quem paga e o cartao) e nos detalhes
-  $("dl-conta-box").hidden = credito || especial || ehEstorno;
-  $("dl-moeda-box").hidden = credito || especial || ehEstorno;
-  if (!credito && !especial) atualizarMoedasLanc($("dl-moeda").value);
+  $("dl-conta-box").hidden = credito || especial || ehEstorno || urbs;
+  $("dl-moeda-box").hidden = credito || especial || ehEstorno || urbs;
+  if (!credito && !especial && !ehEstorno && !urbs) atualizarMoedasLanc($("dl-moeda").value);
   // Destino: transferencia sempre; Pix so se for pra minha conta; saque se houver conta de dinheiro
   const pixMinha = pix && $("dl-destino-tipo").value === "minha";
   $("dl-destino-tipo-box").hidden = !pix;
   $("dl-destinatario-box").hidden = !(pix && !pixMinha);
   $("dl-destino-box").hidden = !(tipo === "transferencia" || pixMinha || saque);
   const contaSel = contaPorId($("dl-conta").value);
-  $("dl-bolso-box").hidden = !(contaVale(contaSel) && (forma === "beneficio" || tipo === "entrada"));
+  $("dl-bolso-box").hidden = ehEstorno || urbs || !(contaVale(contaSel) && (forma === "beneficio" || tipo === "entrada"));
   $("dl-credito-box").hidden = !credito;
   $("dl-credito-ajuda").hidden = !credito;
   $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem"
@@ -895,6 +1054,7 @@ function ajustarFormularioLanc() {
     credito: "",
     dinheiro: "Dinheiro em espécie: sai da conta/carteira escolhida. Se você guarda espécie numa conta cadastrada, escolha ela.",
     beneficio: "Vale/benefício: sai do saldo do vale escolhido.",
+    transporte: "Transporte (Urbs): desconta do saldo do cartão Urbs (saldo atual " + dinheiro(saldoTransporte(), "BRL") + "), conta como gasto de transporte e não sai de nenhuma conta bancária.",
     saque: "Saque: sai da conta e vira dinheiro na mão. Se tiver uma conta de dinheiro cadastrada, escolha ela como destino e o valor entra lá, sem contar como gasto.",
     outro: "Sai do saldo da conta escolhida."
   };
@@ -905,6 +1065,7 @@ function ajustarFormularioLanc() {
     $("dl-categoria").innerHTML = (CATEGORIAS[tipo] || CATEGORIAS.entrada).map(c => `<option>${esc(c)}</option>`).join("");
     if ((CATEGORIAS[tipo] || CATEGORIAS.entrada).includes(atual)) $("dl-categoria").value = atual;
   }
+  if (urbs) $("dl-categoria").value = "Transporte";
 }
 $("dl-tipo").onchange = ajustarFormularioLanc;
 $("dl-forma").onchange = ajustarFormularioLanc;
@@ -923,7 +1084,7 @@ function abrirLancamento(id, tipoInicial) {
   lancEditando = id || null;
   const l = lancamentos().find(x => x.id === id) || {};
   $("dl-titulo").textContent = id ? "Editar lançamento" : tipoInicial === "entrada" ? "Nova receita" : tipoInicial === "transferencia" ? "Transferência entre contas" : "Novo gasto";
-  $("dl-tipo").value = l.tipo || tipoInicial || "saida";
+  $("dl-tipo").value = l.tipo === "transporte_uso" ? "saida" : (l.tipo || tipoInicial || "saida");
   $("dl-data").value = l.data || hoje();
   $("dl-descricao").value = l.descricao || "";
   $("dl-valor").value = l.valor ?? "";
@@ -932,7 +1093,7 @@ function abrirLancamento(id, tipoInicial) {
   $("dl-destino").innerHTML = opcoes;
   if (l.contaId) $("dl-conta").value = l.contaId;
   if (l.destinoId) $("dl-destino").value = l.destinoId;
-  $("dl-forma").value = l.forma || "pix";
+  $("dl-forma").value = l.tipo === "transporte_uso" ? "transporte" : (l.forma || "pix");
   $("dl-cartao").innerHTML = dados().cartoes.map(k =>
     `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("");
   if (l.cartaoId) $("dl-cartao").value = l.cartaoId;
@@ -982,7 +1143,15 @@ $("dl-salvar").onclick = () => {
   const viraTransferencia = tipo === "saida" && ((formaEscolhida === "pix" && $("dl-destino-tipo").value === "minha")
     || (formaEscolhida === "saque" && $("dl-destino").value && $("dl-destino").value !== $("dl-conta").value));
   const ehEstornoSalvar = tipo === "estorno" || (tipo === "entrada" && $("dl-eh-estorno").checked);
-  const tipoFinal = ehEstornoSalvar ? "estorno" : viraTransferencia ? "transferencia" : tipo;
+  if (ehEstornoSalvar && (!$("dl-estorno-cartao").value || !$("dl-estorno-fatura").value)) {
+    alert("Escolha o cartão e a fatura que o estorno abate."); return;
+  }
+  const ehUrbs = tipo === "saida" && formaEscolhida === "transporte";
+  if (ehUrbs) {
+    const saldoDisp = saldoTransporte() + (anterior.tipo === "transporte_uso" ? (Number(anterior.valor) || 0) : 0);
+    if (valor > saldoDisp + 0.004 && !confirm(`O saldo do cartão Urbs é ${dinheiro(saldoDisp, "BRL")} e o gasto é ${dinheiro(valor, "BRL")}: o saldo vai ficar negativo. Salvar mesmo assim?`)) return;
+  }
+  const tipoFinal = ehEstornoSalvar ? "estorno" : ehUrbs ? "transporte_uso" : viraTransferencia ? "transferencia" : tipo;
   const taxaTransporte = tipo === "transporte_compra" ? (Number(anterior.taxa) || 0) : 0;
   if (tipo === "transporte_compra" && valor <= taxaTransporte) {
     alert("O total pago precisa ser maior que a taxa (" + dinheiro(taxaTransporte, "BRL") + "), pois a diferença é o saldo que entrou no cartão Urbs.");
@@ -991,12 +1160,12 @@ $("dl-salvar").onclick = () => {
   const lanc = {
     id: lancEditando || uid(), tipo: tipoFinal, criadoEm: anterior.criadoEm || Date.now(),
     data: $("dl-data").value || hoje(), descricao, valor,
-    categoria: tipoFinal === "estorno" ? "Estorno" : tipoFinal === "transferencia" ? "" : formaEscolhida === "saque" && tipo === "saida" ? "Saque" : $("dl-categoria").value,
-    contaId: (tipo === "detalhe" || tipo === "transporte_uso") ? "" : $("dl-conta").value,
+    categoria: tipoFinal === "estorno" ? "Estorno" : tipoFinal === "transporte_uso" ? "Transporte" : tipoFinal === "transferencia" ? "" : formaEscolhida === "saque" && tipo === "saida" ? "Saque" : $("dl-categoria").value,
+    contaId: (tipo === "detalhe" || tipo === "transporte_uso" || ehUrbs || ehEstornoSalvar) ? "" : $("dl-conta").value,
     destinoId: tipoFinal === "transferencia" ? $("dl-destino").value : "",
-    bolso: contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
+    bolso: !ehEstornoSalvar && !ehUrbs && contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
     destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : "",
-    forma: tipo === "saida" ? formaEscolhida : "",
+    forma: ehUrbs ? "" : tipo === "saida" ? formaEscolhida : "",
     cartaoId: tipoFinal === "estorno" ? $("dl-estorno-cartao").value : tipo === "pagamento" ? (anterior.cartaoId || "") : tipo === "saida" && $("dl-forma").value === "credito" ? $("dl-cartao").value : "",
     faturaMes: tipoFinal === "estorno" ? $("dl-estorno-fatura").value : (anterior.faturaMes || ""),
     parcelas: tipo === "saida" && $("dl-forma").value === "credito" ? Math.max(1, Number($("dl-parcelas").value) || 1) : (anterior.parcelas || 1),
@@ -1015,8 +1184,8 @@ $("dl-salvar").onclick = () => {
     valorSaldo: tipo === "transporte_compra" ? valor - taxaTransporte : 0,
     taxa: taxaTransporte,
     modalidade: tipo === "transporte_compra" ? (anterior.modalidade || "") : "",
-    origem: tipo === "entrada" ? $("dl-origem").value.trim() : "",
-    moeda: (tipo === "saida" && $("dl-forma").value === "credito") || tipo === "detalhe" || tipo.startsWith("transporte") ? "BRL" : ($("dl-moeda").value || "BRL"),
+    origem: tipo === "entrada" && !ehEstornoSalvar ? $("dl-origem").value.trim() : "",
+    moeda: ehEstornoSalvar || ehUrbs || (tipo === "saida" && $("dl-forma").value === "credito") || tipo === "detalhe" || tipo.startsWith("transporte") ? "BRL" : ($("dl-moeda").value || "BRL"),
     dono: $("dl-dono").value, obs: $("dl-obs").value.trim()
   };
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
@@ -1143,22 +1312,22 @@ function periodoCompromissos() {
   if (!$("comp-inicio").value) $("comp-inicio").value = mesAtual() + "-01";
   if (!$("comp-fim").value) $("comp-fim").value = hoje();
   // meses cobertos pelo periodo (compromisso mensal cai uma vez por mes)
-  if (tipo === "ano") return { meses: 12, rotulo: "em " + $("comp-ano").value };
+  if (tipo === "ano") return { meses: 12, ini: $("comp-ano").value + "-01-01", fim: $("comp-ano").value + "-12-31", rotulo: "em " + $("comp-ano").value };
   if (tipo === "intervalo") {
     const ini = $("comp-inicio").value, fim = $("comp-fim").value;
     const meses = Math.max(1, (Number(fim.slice(0, 4)) - Number(ini.slice(0, 4))) * 12 + Number(fim.slice(5, 7)) - Number(ini.slice(5, 7)) + 1);
-    return { meses, rotulo: `de ${dataBR(ini)} a ${dataBR(fim)}` };
+    return { meses, ini, fim, rotulo: `de ${dataBR(ini)} a ${dataBR(fim)}` };
   }
   if (tipo === "todos") return { meses: 1, rotulo: "por mês (cadastro atual)" };
   const m = tipo === "mes-especifico" ? $("comp-mes").value : mesAtual();
-  return { meses: 1, rotulo: "em " + mesBR(m) };
+  return { meses: 1, ini: m + "-01", fim: m + "-31", rotulo: "em " + mesBR(m) };
 }
 ["comp-periodo-tipo", "comp-mes", "comp-ano", "comp-inicio", "comp-fim"].forEach(id => {
   const e = $(id); if (e) e.onchange = () => listaCompromissos();
 });
 function listaCompromissos() {
   $("novo-compromisso").disabled = !podeEditar();
-  const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false);
+  const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && compromissoValeNoMes(c, mesAtual()));
   $("resumo-assinaturas").textContent = assin.length
     ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura). Cartão de crédito não entra aqui: ele tem a aba Cartões.`
     : "Cadastre contas da casa (água, luz, telefone, faculdade), acordos e assinaturas. Cartão de crédito não entra aqui: ele tem a aba Cartões.";
@@ -1173,7 +1342,29 @@ function listaCompromissos() {
   const html = secoes.map(([tipo, titulo]) => {
     const itens = compromissos().filter(c => c.tipo === tipo)
       .sort((a, b) => (Number(a.dia) || 99) - (Number(b.dia) || 99) || String(a.nome).localeCompare(String(b.nome)));
-    const subtotal = itens.reduce((s, c) => s + (Number(c.valor) || 0), 0) * periodoC.meses;
+    // Valor no periodo sem dupla contagem: embutido ja esta na outra fatura
+    // (o total de assinaturas, com embutidas, fica no resumo acima) e divida
+    // nunca soma alem do total ainda devido, nem depois de quitada.
+    const valorPeriodo = c => {
+      if (c.onde === "embutido" || c.ativo === false) return 0;
+      // Meses do periodo em que o compromisso ja vale (mesInicio respeitado:
+      // Luz a partir de jan/2027 nao soma em dez/2026, soma de jan em diante)
+      let mesesLista;
+      if (periodoC.ini && periodoC.fim) {
+        mesesLista = [];
+        let mes = periodoC.ini.slice(0, 7);
+        while (mes <= periodoC.fim.slice(0, 7)) {
+          const dia = Math.min(Number(c.dia) || 1, 28);
+          const data = mes + "-" + String(dia).padStart(2, "0");
+          if (periodoC.meses === 1 || (data >= periodoC.ini && data <= periodoC.fim)) mesesLista.push(mes);
+          mes = somarMes(mes, 1);
+        }
+      } else mesesLista = [mesAtual()]; // todo o historico: valor por mes atual
+      const ocorrencias = mesesLista.filter(m => compromissoValeNoMes(c, m)).length;
+      const bruto = (Number(c.valor) || 0) * ocorrencias;
+      return c.tipo === "divida" ? Math.min(bruto, Math.max(0, Number(c.totalDevido) || 0)) : bruto;
+    };
+    const subtotal = itens.reduce((s, c) => s + valorPeriodo(c), 0);
     totalPeriodo += subtotal;
     const linhas = itens.length ? itens.map(c => {
       const onde = c.onde === "cartao" ? "cobra no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
@@ -1182,7 +1373,7 @@ function listaCompromissos() {
       return `<div class="lanc-linha"><div class="item">
         <div>
           <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>
-          <small>${c.dia ? "vence dia " + esc(c.dia) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
+          <small>${c.dia ? "vence dia " + esc(c.dia) + " · " : ""}${c.mesInicio ? "a partir de " + mesBR(c.mesInicio) + " · " : ""}${esc(onde)}${c.tipo === "divida" ? " · ainda deve " + dinheiro(c.totalDevido, "BRL") : ""}${c.onde === "embutido" ? " · não soma no total previsto (já está na outra fatura)" : ""}${c.ultimoPagamento ? " · último pagamento " + dataBR(c.ultimoPagamento) : ""}${c.obs ? " · " + esc(c.obs) : ""}</small>
         </div>
         <div class="direita">
           <span class="saldo">${dinheiro(c.valor, "BRL")}<small>/mês</small></span>
@@ -1245,6 +1436,7 @@ function abrirCompromisso(id) {
   $("dcomp-nome").value = c.nome || "";
   $("dcomp-valor").value = c.valor ?? "";
   $("dcomp-dia").value = c.dia ?? "";
+  $("dcomp-mes-inicio").value = c.mesInicio || "";
   $("dcomp-onde").value = c.onde || "conta";
   $("dcomp-conta").innerHTML = dados().contas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
   $("dcomp-cartao").innerHTML = dados().cartoes.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("");
@@ -1267,6 +1459,7 @@ $("dcomp-salvar").onclick = () => {
   const c = {
     ...anterior, id: compEditando || uid(), tipo: $("dcomp-tipo").value, nome,
     valor: Number($("dcomp-valor").value) || 0, dia: Number($("dcomp-dia").value) || "",
+    mesInicio: $("dcomp-mes-inicio").value || "",
     onde: $("dcomp-onde").value, contaId: $("dcomp-conta").value || "", cartaoId: $("dcomp-cartao").value || "",
     totalDevido: Number($("dcomp-total").value) || 0, dono: $("dcomp-dono").value,
     embutidoEm: $("dcomp-embutido-em").value.trim(), obs: $("dcomp-obs").value.trim(), ativo: true
@@ -1444,7 +1637,7 @@ document.addEventListener("fb-estado", () => {
   $("carregando").hidden = e !== "iniciando" && e !== "carregando";
   $("carregando").textContent = e === "erro"
     ? "Não foi possível carregar (" + window.fb.erro + "). Confira se as regras do Firestore já foram publicadas."
-    : "Carregando…";
+    : e === "iniciando" ? "Verificando login…" : "Carregando…";
   if (e === "erro") $("carregando").hidden = false;
   $("sem-login").hidden = e !== "sem-login";
   $("app").hidden = e !== "ok";
@@ -1515,6 +1708,7 @@ function idCard(rotulo) {
   if (r0.startsWith("saiu das contas")) return "saiu-periodo";
   if (r0.startsWith("compras no crédito") || r0.startsWith("compras no credito")) return "credito-periodo";
   if (r0.startsWith("contas previstas")) return "contas-previstas";
+  if (r0.startsWith("dívidas") || r0.startsWith("dividas")) return "dividas-acordos";
   if (r0.startsWith("falta completar") || r0.startsWith("folga pro")) return "falta-folga-mes-que-vem";
   return rotulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/em [a-z]{3}\/\d{4}/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -1568,6 +1762,7 @@ function aplicarOrdemPainel() {
   });
 }
 function salvarOrdemPainel() {
+  if (!$("resumo-cards").children) return;
   dados().painel = dados().painel || {};
   const atuais = [...$("resumo-cards").children].map(c => c.dataset.card);
   const antiga = dados().painel.ordem || [];
