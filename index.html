@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
 <header class="topo">
@@ -128,6 +128,7 @@
             <option value="intervalo">Intervalo de dias</option>
             <option value="todos">Todo o histórico</option>
           </select></label>
+          <span id="comp-mes-nav"><button class="btn sec" id="comp-mes-ant" type="button">◀</button> <strong id="comp-mes-rotulo"></strong> <button class="btn sec" id="comp-mes-prox" type="button">▶</button></span>
           <label id="comp-mes-box" hidden>Mês <input type="month" id="comp-mes"></label>
           <label id="comp-ano-box" hidden>Ano <input type="number" id="comp-ano" min="2020" max="2100" step="1"></label>
           <label id="comp-inicio-box" hidden>De <input type="date" id="comp-inicio"></label>
@@ -180,7 +181,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 53 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 54 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -528,7 +529,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=53"></script>
-<script type="module" src="firebase.js?v=53"></script>
+<script src="app.js?v=54"></script>
+<script type="module" src="firebase.js?v=54"></script>
 </body>
 </html>

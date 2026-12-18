@@ -1489,10 +1489,15 @@ function periodoCompromissos() {
   const m = tipo === "mes-especifico" ? $("comp-mes").value : mesAtual();
   return { meses: 1, ini: m + "-01", fim: m + "-31", rotulo: "em " + mesBR(m) };
 }
+function compMesAtualSel() { return $("comp-periodo-tipo").value === "mes-especifico" && $("comp-mes").value ? $("comp-mes").value : mesAtual(); }
+function atualizarRotuloCompMes() { const e = $("comp-mes-rotulo"); if (e) e.textContent = mesBR(compMesAtualSel()); }
+$("comp-mes-ant").onclick = () => { $("comp-periodo-tipo").value = "mes-especifico"; $("comp-mes").value = somarMes(compMesAtualSel(), -1); listaCompromissos(); };
+$("comp-mes-prox").onclick = () => { $("comp-periodo-tipo").value = "mes-especifico"; $("comp-mes").value = somarMes(compMesAtualSel(), 1); listaCompromissos(); };
 ["comp-periodo-tipo", "comp-mes", "comp-ano", "comp-inicio", "comp-fim"].forEach(id => {
   const e = $(id); if (e) e.onchange = () => listaCompromissos();
 });
 function listaCompromissos() {
+  atualizarRotuloCompMes();
   $("novo-compromisso").disabled = !podeEditar();
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && compromissoValeNoMes(c, mesAtual()));
   $("resumo-assinaturas").textContent = assin.length
@@ -1531,9 +1536,16 @@ function listaCompromissos() {
       const bruto = (Number(c.valor) || 0) * ocorrencias;
       return c.tipo === "divida" ? Math.min(bruto, Math.max(0, Number(c.totalDevido) || 0)) : bruto;
     };
-    const subtotal = itens.reduce((s, c) => s + valorPeriodo(c), 0);
+    const valeNoPeriodo = c => {
+      if (!periodoC.ini || !periodoC.fim) return true;
+      let mes = periodoC.ini.slice(0, 7);
+      while (mes <= periodoC.fim.slice(0, 7)) { if (compromissoValeNoMes(c, mes)) return true; mes = somarMes(mes, 1); }
+      return false;
+    };
+    const itensPeriodo = itens.filter(valeNoPeriodo);
+    const subtotal = itensPeriodo.reduce((s, c) => s + valorPeriodo(c), 0);
     totalPeriodo += subtotal;
-    const linhas = itens.length ? itens.map(c => {
+    const linhas = itensPeriodo.length ? itensPeriodo.map(c => {
       const onde = c.onde === "cartao" ? "cobra no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "")
         : c.onde === "embutido" ? "embutido em " + (c.embutidoEm || "outra fatura")
         : "conta " + ((contaPorId(c.contaId) || {}).nome || "");
@@ -1548,7 +1560,7 @@ function listaCompromissos() {
           <button class="editar" data-comp="${esc(c.id)}" ${podeEditar() ? "" : "disabled"}>Editar</button>
         </div>
       </div></div>`;
-    }).join("") : `<p class="vazio">Nada nesta seção ainda.</p>`;
+    }).join("") : `<p class="vazio">Nada nesta seção neste período.</p>`;
     return `<h3 class="secao-comp">${titulo} · ${dinheiro(subtotal, "BRL")} ${esc(periodoC.rotulo)}</h3>${linhas}`;
   }).join("");
   $("lista-compromissos").innerHTML = html;
