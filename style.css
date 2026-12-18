@@ -149,3 +149,4 @@ body.organizando .resumo.clicavel{cursor:grab}
 .perm-acoes{align-items:center}
 .perm-status{color:var(--verde);font-weight:600}
 @media (max-width:560px){.grade-permissoes{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}}
+.mini-barra{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#e5e7eb}.mini-barra i{display:block;height:100%}

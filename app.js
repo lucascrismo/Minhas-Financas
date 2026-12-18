@@ -685,6 +685,10 @@ function painel() {
   const periodo = periodoSelecionado();
   const tm = totaisPeriodo(periodo, visao);
   const detalhes = {};
+  const miniBarra = partes => {
+    const tot = partes.reduce((s2,p)=>s2+Math.max(0,p.valor),0); if (!tot) return "";
+    return `<div class="mini-barra">${partes.filter(p=>p.valor>0).map(p=>`<i style="width:${(p.valor/tot*100).toFixed(1)}%;background:${p.cor}" title="${esc(p.nome)} ${dinheiro(p.valor,"BRL")}"></i>`).join("")}</div>`;
+  };
   const card = (detalhe, rotulo, valor, detalheTxt, extra) =>
     `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
   // Lancamentos que compoem entrou/saiu/credito do periodo (mesma regra dos totais)
@@ -826,7 +830,7 @@ function painel() {
     resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas embutidas ficam fora (já na outra fatura), Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
   html += card("dividas", "Boletos (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
-    `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(div.totalBoletos, "BRL")}`);
+    `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(div.totalBoletos, "BRL")}` + miniBarra([{nome:"Acordos",valor:div.totalDividas,cor:"#06b6d4"},{nome:"Boletos",valor:div.totalBoletos,cor:"#eab308"}]));
   const totalContasMes = div.total + totalFaturasMes;
   detalhes["contas-mes"] = { titulo: "Contas do mês em " + mesBR(mesDiv), itens: [...div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo, valor: i.valor })), ...detalhes.faturas.itens], resumo: `Boletos/acordos ${dinheiro(div.total, "BRL")} + cartões ${dinheiro(totalFaturasMes, "BRL")} = ${dinheiro(totalContasMes, "BRL")}.` };
   html += card("contas-mes", `Contas do mês em ${mesBR(mesDiv)} (R$)`, `<span class="negativo">${dinheiro(totalContasMes, "BRL")}</span>`, `Boletos ${dinheiro(div.total, "BRL")} · Cartões ${dinheiro(totalFaturasMes, "BRL")}`);
