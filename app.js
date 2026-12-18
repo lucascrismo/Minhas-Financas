@@ -753,9 +753,9 @@ function painel() {
   detalhes.cartoes = { titulo: "Cartões", itens: cartoes.map(k => ({ nome: k.nome, detalhe: "fecha dia " + (k.fechamento || "?") + " · vence dia " + (k.vencimento || "?") + " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro(disponivelExibido(k), "BRL"), valor: saldoDevedor(k) })),
     resumo: "Valor ao lado é o saldo devedor de cada cartão.", vazio: "Cadastre na aba Cartões." };
   html += card("cartoes", "Cartões", String(cartoes.length), cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões");
-  detalhes.saiu = { titulo: "Saiu das contas " + periodo.rotulo, itens: itensFluxo("saiu"),
+  detalhes.saiu = { titulo: "Gastos do mês " + periodo.rotulo, itens: itensFluxo("saiu"),
     resumo: `Total que saiu das contas ${periodo.rotulo}: ${dinheiro(tm.saiu, "BRL")} (débito, Pix, faturas pagas, uso Urbs e taxas; sem gasto no vale).`, vazio: "Nada saiu das contas neste período." };
-  html += card("saiu", `Saiu das contas ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
+  html += card("saiu", `Gastos do mês ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
     "");
   const devedor = devedorAte(fimPainel, visao);
   const mesCredDet = periodoPainel.fim.slice(0, 7);
@@ -788,9 +788,9 @@ function painel() {
   });
   itensFaturas.sort((a, b) => b.valor - a.valor);
   const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
-  detalhes.faturas = { titulo: "Cartões de Crédito em " + mesBR(mesFat), itens: itensFaturas,
+  detalhes.faturas = { titulo: "Faturas Crédito em " + mesBR(mesFat), itens: itensFaturas,
     resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
-  html += card("faturas", `Cartões de Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "");
+  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, "");
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -1974,7 +1974,7 @@ function idCard(rotulo) {
   // Cards cujo rotulo muda (periodo, falta x folga) precisam de id fixo,
   // senao perdem posicao e o oculto quando o texto troca.
   if (r0.startsWith("entrou")) return "entrou-periodo";
-  if (r0.startsWith("saiu das contas")) return "saiu-periodo";
+  if (r0.startsWith("saiu das contas") || r0.startsWith("gastos do mês") || r0.startsWith("gastos do mes")) return "saiu-periodo";
   if (r0.startsWith("compras no crédito") || r0.startsWith("compras no credito")) return "credito-periodo";
   if (r0.startsWith("contas previstas")) return "contas-previstas";
   if (r0.startsWith("dívidas") || r0.startsWith("dividas")) return "dividas-acordos";
@@ -1993,7 +1993,7 @@ function aplicarOrdemPainel() {
   });
   const cfg = dados().painel || {};
   const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
-  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "credito-periodo": "Saídas", "cartoes-de-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
+  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "credito-periodo": "Saídas", "cartoes-de-credito-r": "Saídas", "faturas-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
   const nivelDe = c => ({ Saldos: "Entradas", "Débitos": "Saídas" }[(cfg.niveis || {})[c.dataset.card]] || (cfg.niveis || {})[c.dataset.card]) || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
   const ordemNivel = { Saldos: 0, "Saídas": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
