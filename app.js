@@ -143,6 +143,8 @@ function faturasDoCartao(cartao, fim) {
       mapa[pc.mes] = mapa[pc.mes] || { mes: pc.mes, total: 0, pago: 0 };
       mapa[pc.mes].total += pc.valor;
     }));
+  lancamentos().filter(l => l.tipo === "pix_credito" && l.cartaoId === cartao.id && (!fim || (l.data || "") <= fim))
+    .forEach(l => { for (let i=0;i<(Number(l.parcelas)||1);i++){ const mes=somarMes(l.faturaInicio||mesAtual(),i); mapa[mes]=mapa[mes]||{mes,total:0,pago:0}; mapa[mes].total += Number(l.valorParcela)||0; } });
   lancamentos().filter(l => l.tipo === "estorno" && l.cartaoId === cartao.id && (!fim || (l.data || "") <= fim))
     .forEach(l => {
       mapa[l.faturaMes] = mapa[l.faturaMes] || { mes: l.faturaMes, total: 0, pago: 0 };
@@ -426,7 +428,7 @@ function previstoMes(mes, visao, fim) {
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
       if (v > 0.004) { total += v; partes.push(`${c.nome} ${dinheiro(v, "BRL")}`); itens.push({ nome: c.nome, detalhe: (TIPOS_COMP[c.tipo] || c.tipo) + (c.dia ? " · dia " + c.dia : "") + (c.onde === "cartao" ? " · no cartão " + ((cartaoPorId(c.cartaoId) || {}).nome || "") : c.onde === "conta" ? " · conta " + ((contaPorId(c.contaId) || {}).nome || "") : ""), valor: v }); }
     });
-  pixCreditos().filter(l => naVisao(l.dono, visao)).forEach(l => {
+  pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId).forEach(l => {
     const v = pixParcelaNoMes(l, mes, fim);
     if (v > 0.004) { total += v; partes.push(`Pix no crédito ${dinheiro(v, "BRL")}`); itens.push({ nome: l.descricao || "Pix no crédito", detalhe: "parcela do Pix no crédito", valor: v }); }
   });
@@ -506,7 +508,7 @@ function devedorAte(fim, visao) {
       .reduce((s, l) => s + (Number(l.valor) || 0), 0);
     total += Math.max(0, futuras - Math.max(0, pago + extra + estornado - vencidas));
   });
-  pixCreditos().filter(l => naVisao(l.dono, visao) && (l.data || "") <= fim).forEach(l => {
+  pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId && (l.data || "") <= fim).forEach(l => {
     const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fim)
       .reduce((s, x) => s + (Number(x.valor) || 0), 0);
     total += Math.max(0, (Number(l.totalPagar) || 0) - pago);
@@ -682,7 +684,7 @@ function painel() {
     faturasDoCartao(k, fimPainel).filter(f => f.mes > mesRef && f.falta > 0.004)
       .forEach(f => itensFaturas.push({ nome: "Fatura " + k.nome + " de " + mesBR(f.mes), detalhe: "vence dia " + (k.vencimento || "?"), valor: f.falta }));
   });
-  pixCreditos().filter(l => naVisao(l.dono, visao) && (l.data || "") <= fimPainel).forEach(l => {
+  pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId && (l.data || "") <= fimPainel).forEach(l => {
     const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fimPainel)
       .reduce((s, x) => s + (Number(x.valor) || 0), 0);
     const restante = Math.max(0, (Number(l.totalPagar) || 0) - pago);
@@ -692,7 +694,7 @@ function painel() {
   detalhes.faturas = { titulo: "Faturas a pagar", itens: itensFaturas,
     resumo: `Total a pagar nos meses seguintes: ${dinheiro(devedor, "BRL")} (cartões + Pix no crédito).`, vazio: "Nenhuma fatura futura a pagar." };
   html += card("faturas", "Faturas a pagar (R$)", `<span class="negativo">${dinheiro(devedor, "BRL")}</span>`, "Cartões + Pix no crédito, meses seguintes");
-  const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao) && compromissoValeNoMes(c, mesRef));
+  const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
     itens: assinLista.slice().sort((a, b) => (Number(b.valor) || 0) - (Number(a.valor) || 0)).map(c => ({ nome: c.nome,
@@ -700,7 +702,7 @@ function painel() {
       valor: Number(c.valor) || 0 })),
     resumo: `Total de assinaturas em ${mesBR(mesRef)}: ${dinheiro(assin, "BRL")} por mês, incluindo as embutidas em outra fatura (essas não somam de novo nas contas previstas).`,
     vazio: "Nenhuma assinatura valendo neste mês. Cadastre na aba Compromissos." };
-  html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "Streaming e assinaturas ativas em " + mesBR(mesRef));
+  html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "Todas as assinaturas cadastradas, incluindo embutidas");
   const div = dividasEContasDoMes(mesRef, visao, fimPainel);
   detalhes.dividas = { titulo: "Dívidas e contas a pagar",
     itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
@@ -1404,6 +1406,7 @@ function atualizarResumoPix() {
 $("novo-pix-credito").onclick = () => {
   $("dpx-conta").innerHTML = dados().contas.filter(c => !contaReservada(c))
     .map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("");
+  $("dpx-cartao").innerHTML = '<option value="">Sem cartão (dívida separada)</option>' + dados().cartoes.map(k=>`<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("");
   $("dpx-data").value = hoje();
   $("dpx-inicio").value = somarMes(mesAtual(), 1);
   atualizarResumoPix();
@@ -1424,7 +1427,7 @@ $("dpx-salvar").onclick = () => {
     valor: recebido, totalPagar: total, parcelas: n,
     valorParcela: Math.round(total / n * 100) / 100,
     faturaInicio: $("dpx-inicio").value || somarMes(mesAtual(), 1),
-    contaId: $("dpx-conta").value, moeda: "BRL", categoria: "Pix no crédito",
+    contaId: $("dpx-conta").value, cartaoId: $("dpx-cartao").value || "", moeda: "BRL", categoria: "Pix no crédito",
     dono: donoNormalizado((contaPorId($("dpx-conta").value) || {}).dono)
   });
   window.fb.salvarDados();
