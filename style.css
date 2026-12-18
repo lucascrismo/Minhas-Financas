@@ -97,3 +97,14 @@ body.organizando .resumo.oculto-card{opacity:.35}
 .card.clicavel:hover{border-color:var(--verde)}
 body.organizando .resumo.clicavel{cursor:grab}
 #versao-site{font-size:.82rem;margin-top:18px}
+
+.pizzas{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+.pizza-cartao{flex:1 1 200px;max-width:280px;text-align:center;padding:14px 10px;border:1px solid var(--borda);border-radius:16px;background:#fff}
+.pizza-cartao.clicavel{cursor:pointer}
+.pizza-cartao.clicavel:hover{border-color:var(--verde);box-shadow:0 8px 24px rgba(0,0,0,.10)}
+.pizza-nome{font-weight:700;margin-bottom:6px}
+.pizza{width:170px;max-width:80%;height:auto;filter:drop-shadow(0 6px 8px rgba(0,0,0,.18))}
+.pizza-pct{font-size:26px;font-weight:800;fill:var(--texto)}
+.pizza-sub{font-size:12px;fill:var(--suave)}
+.pizza-valores{display:flex;flex-direction:column;gap:2px;font-size:.92rem}
+.pizza-valores small{color:var(--suave)}

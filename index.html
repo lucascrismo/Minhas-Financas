@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <header class="topo">
@@ -50,11 +50,11 @@
       </div>
       <p class="vazio">O painel inteiro volta no tempo: saldos, reservado, faturas e previsto são calculados como estavam no fim do período escolhido, a partir dos lançamentos gravados. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
       <p><button class="btn sec" id="organizar-painel">Organizar quadrantes</button> <span class="vazio" id="organizar-ajuda" hidden>Arraste um quadrante pra posição que quiser. O olho oculta/mostra. Clique em Concluir pra salvar.</span></p>
-      <div class="cards" id="resumo-cards"></div>
-      <div class="card clicavel" id="card-limites" title="Clique para ver o detalhamento dos limites">
-        <h2>Limites dos cartões · clique pra detalhar</h2>
+      <div class="card" id="card-limites">
+        <h2>Limites dos cartões · clique num cartão pra ver os lançamentos</h2>
         <div id="grafico-cartoes"></div>
       </div>
+      <div class="cards" id="resumo-cards"></div>
     </section>
 
     <section id="aba-contas" hidden>
@@ -164,7 +164,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 44 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 45 · 17/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 </main>
 
 <dialog id="dlg-conta">
@@ -492,7 +492,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=44"></script>
-<script type="module" src="firebase.js?v=44"></script>
+<script src="app.js?v=45"></script>
+<script type="module" src="firebase.js?v=45"></script>
 </body>
 </html>

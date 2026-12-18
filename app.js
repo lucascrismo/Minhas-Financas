@@ -270,23 +270,59 @@ function graficoCartoes(visao, fim) {
     return;
   }
   const aviso = fim && fim < hoje() ? `<p class="vazio">Limites pelo cadastro de hoje; o restante do painel está como no fim do período escolhido.</p>` : "";
-  $("grafico-cartoes").innerHTML = aviso + cartoes.map(k => {
+  $("grafico-cartoes").innerHTML = aviso + `<div class="pizzas">` + cartoes.map(k => {
     const limite = Number(k.limite) || 0;
     const adiantamento = adiantamentoTotal(k);
-    const totalComAdiantamento = limite + adiantamento;
+    const total = limite + adiantamento;
     const restante = disponivelExibido(k);
-    const usado = Math.max(0, totalComAdiantamento - restante);
+    const usado = Math.max(0, total - restante);
     const cor = k.cor || corSugerida(k.nome);
-    const pctUsado = totalComAdiantamento > 0 ? Math.min(100, usado / totalComAdiantamento * 100) : 0;
-    const pctRestante = totalComAdiantamento > 0 ? Math.max(0, 100 - pctUsado) : 0;
-    return `<div class="barra-limite">
-      <div class="cabeca"><span>${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></span><span>limite total ${dinheiro(limite, "BRL")}${adiantamento > 0.004 ? ` · com adiantamento ${dinheiro(totalComAdiantamento, "BRL")}` : ""}</span></div>
-      <div class="trilho"><div class="usado" style="width:${pctUsado.toFixed(1)}%;background:${esc(cor)}"></div><div class="restante" style="width:${pctRestante.toFixed(1)}%;background:color-mix(in srgb, ${esc(cor)} 22%, white)"></div></div>
-      <div class="legenda"><span>utilizado ${dinheiro(usado, "BRL")} (${pctUsado.toFixed(0)}%)</span><span>disponível ${dinheiro(restante, "BRL")}</span></div>
+    const pct = total > 0 ? Math.min(100, usado / total * 100) : 0;
+    const circ = 2 * Math.PI * 52;
+    const arco = circ * pct / 100;
+    const gid = "grad-" + String(k.id).replace(/[^a-zA-Z0-9]/g, "");
+    return `<div class="pizza-cartao clicavel" data-cartao="${esc(k.id)}" title="Clique para ver os lançamentos do ${esc(k.nome)}">
+      <div class="pizza-nome">${esc(k.nome)} <span class="chip">${esc(nomeDoDono(k.dono))}</span></div>
+      <svg class="pizza" viewBox="0 0 140 140" role="img" aria-label="${esc(k.nome)}: ${pct.toFixed(0)}% do limite utilizado">
+        <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${esc(cor)}"/><stop offset="100%" stop-color="${esc(cor)}" stop-opacity="0.55"/>
+        </linearGradient></defs>
+        <ellipse cx="70" cy="128" rx="46" ry="7" fill="rgba(0,0,0,0.14)"/>
+        <circle cx="70" cy="68" r="52" fill="none" stroke="color-mix(in srgb, ${esc(cor)} 18%, white)" stroke-width="26"/>
+        <circle cx="70" cy="68" r="52" fill="none" stroke="url(#${gid})" stroke-width="26" stroke-linecap="round"
+          stroke-dasharray="${arco.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 70 68)"/>
+        <circle cx="70" cy="68" r="39" fill="white"/>
+        <text x="70" y="66" text-anchor="middle" class="pizza-pct">${pct.toFixed(0)}%</text>
+        <text x="70" y="84" text-anchor="middle" class="pizza-sub">utilizado</text>
+      </svg>
+      <div class="pizza-valores">
+        <span>utilizado <strong>${dinheiro(usado, "BRL")}</strong></span>
+        <span>disponível <strong>${dinheiro(restante, "BRL")}</strong></span>
+        <small>limite total ${dinheiro(limite, "BRL")}${adiantamento > 0.004 ? " · com adiantamento " + dinheiro(total, "BRL") : ""}</small>
+      </div>
     </div>`;
-  }).join("");
+  }).join("") + `</div>`;
+  const caixa = $("grafico-cartoes");
+  if (caixa.querySelectorAll) caixa.querySelectorAll(".pizza-cartao").forEach(el => {
+    el.onclick = () => { if (!organizandoPainel) detalheCartao(el.dataset.cartao); };
+  });
 }
-
+function detalheCartao(cartaoId) {
+  const k = cartaoPorId(cartaoId); if (!k) return;
+  const itens = lancamentos()
+    .filter(l => l.cartaoId === k.id && (l.forma === "credito" || l.tipo === "estorno" || l.tipo === "pagamento"))
+    .sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (Number(y.criadoEm) || 0) - (Number(x.criadoEm) || 0))
+    .map(l => ({
+      nome: l.descricao || (l.tipo === "pagamento" ? "Pagamento de fatura" : l.tipo === "estorno" ? "Estorno" : "Compra"),
+      detalhe: dataBR(l.data) + (l.tipo === "pagamento" ? " · pagamento da fatura de " + mesBR(l.faturaMes)
+        : l.tipo === "estorno" ? " · estorno na fatura de " + mesBR(l.faturaMes)
+        : " · " + (l.categoria || "") + ((Number(l.parcelas) || 1) > 1 ? " · " + l.parcelas + "x de " + dinheiro(l.valorParcela, "BRL") : " · à vista") + " · fatura de " + mesBR(l.faturaInicio || faturaDaCompra(k, l.data))),
+      valor: (l.tipo === "estorno" || l.tipo === "pagamento") ? Number(l.valor) || 0 : -(Number(l.valor) || 0)
+    }));
+  abrirDetalhePainel("Lançamentos do " + k.nome, itens,
+    "Saldo devedor " + dinheiro(saldoDevedor(k), "BRL") + " · limite total " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro(disponivelExibido(k), "BRL") + ". Compras aparecem negativas; estornos e pagamentos, positivos.",
+    "Nenhum lançamento neste cartão ainda.");
+}
 const contaReservada = c => !!c.reservado;
 function saldoDisponivel(visao, moeda = "BRL") {
   return dados().contas.filter(c => naVisao(c.dono, visao) && !contaReservada(c))
@@ -628,18 +664,6 @@ function painel() {
   });
   aplicarOrdemPainel();
   graficoCartoes(visao, fimPainel);
-  const cardLimites = $("card-limites");
-  if (cardLimites) cardLimites.onclick = () => {
-    if (organizandoPainel) return;
-    abrirDetalhePainel("Limites dos cartões",
-      cartoes.filter(k => naVisao(k.dono, visao)).map(k => {
-        const adiant = adiantamentoTotal(k), disp = disponivelExibido(k);
-        const usado = Math.max(0, (Number(k.limite) || 0) + adiant - disp);
-        return { nome: k.nome, detalhe: "limite total " + dinheiro(k.limite, "BRL") + (adiant > 0.004 ? " · com adiantamento " + dinheiro((Number(k.limite) || 0) + adiant, "BRL") : "") + " · utilizado " + dinheiro(usado, "BRL") + " · saldo devedor " + dinheiro(saldoDevedor(k), "BRL"), valor: disp };
-      }),
-      "Valor ao lado é o limite disponível de cada cartão (base do app do banco recalibrada ao salvar o cartão, ajustada por compras e pagamentos depois disso).",
-      "Nenhum cartão cadastrado ainda.");
-  };
 }
 
 // ---- Contas ----
