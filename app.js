@@ -254,7 +254,7 @@ function gastosPorCategoria() {
     if (!periodo.teste(l.data || "")) return;
     mapa[cat] = (mapa[cat] || 0) + (Number(l.valor) || 0);
   });
-  if (futuro) compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && c.onde !== "embutido" && compromissoValeNoMes(c, mesSel))
+  if (futuro) compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && (c.onde !== "embutido" || c.tipo === "assinatura") && compromissoValeNoMes(c, mesSel))
     .forEach(c => {
       if (compromissoJaNaFatura(c, mesSel)) return;
       const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
@@ -289,6 +289,28 @@ function renderCategorias() {
 }
 function detalheCategoria(nome) {
   const periodo = periodoSelecionado(), visao = $("visao").value;
+  const mesSel = periodo.fim ? periodo.fim.slice(0, 7) : mesAtual();
+  if (mesSel > mesAtual()) {
+    const itensF = [];
+    lancamentos().filter(l => naVisao(l.dono, visao) && (l.categoria || "Outros") === nome && l.tipo === "saida" && l.forma === "credito")
+      .forEach(l => parcelasDoLancamento(l).filter(p => p.mes === mesSel).forEach(p => {
+        const cartao = cartaoPorId(l.cartaoId);
+        itensF.push({ nome: l.descricao || nome, detalhe: "parcela em " + mesBR(mesSel) + " · cartão " + (cartao ? cartao.nome : "") + ((Number(l.parcelas) || 1) > 1 ? " · " + l.parcelas + "x" : " · à vista"), valor: -p.valor });
+      }));
+    compromissos().filter(c => naVisao(c.dono, visao) && c.ativo !== false && compromissoValeNoMes(c, mesSel))
+      .forEach(c => {
+        const cat = c.tipo === "assinatura" ? "Assinaturas" : "Contas e boletos";
+        if (cat !== nome) return;
+        if (c.onde === "embutido" && c.tipo !== "assinatura") return;
+        if (compromissoJaNaFatura(c, mesSel)) return;
+        const v = c.tipo === "divida" ? Math.min(Number(c.valor) || 0, Number(c.totalDevido) || 0) : Number(c.valor) || 0;
+        if (v > 0.004) itensF.push({ nome: c.nome, detalhe: "previsto em " + mesBR(mesSel) + (c.dia ? " · dia " + c.dia : "") + (c.onde === "embutido" ? " · embutido em " + (c.embutidoEm || "outra fatura") : ""), valor: -v });
+      });
+    itensF.sort((x, y) => x.valor - y.valor);
+    const totalF = itensF.reduce((s2, i) => s2 - i.valor, 0);
+    abrirDetalhePainel("Gastos em " + nome + " em " + mesBR(mesSel), itensF, "Total previsto no mês: " + dinheiro(totalF, "BRL") + " em " + itensF.length + " item(ns).", "Nenhum item previsto nesta categoria neste mês.");
+    return;
+  }
   const itens = lancamentos()
     .filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao) && (l.categoria || "Outros") === nome && (l.tipo === "saida" || l.tipo === "transporte_compra") && l.forma !== "vale")
     .sort((x, y) => String(y.data || "").localeCompare(String(x.data || "")) || (Number(y.criadoEm) || 0) - (Number(x.criadoEm) || 0))
