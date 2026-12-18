@@ -739,7 +739,7 @@ function painel() {
     resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual, respeitando o mês de início de cada um." : ""}`,
     vazio: "Nada previsto ainda. Cadastre boletos, assinaturas e dívidas na aba Compromissos e elas aparecem aqui." };
   html += card("previsto", `Contas previstas em ${mesBR(proxMes)} (R$)`, dinheiro(previsto.total, "BRL"),
-    "",
+    miniBarra(previsto.itens.map((i,idx)=>({nome:i.nome,valor:i.valor,cor:["#06b6d4","#b3261e","#eab308","#22c55e","#a855f7","#f97316"][idx%6]}))),
     ` id="card-previsto"`);
   detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar pro mês que vem" : "Folga pro mês que vem", itens: previsto.itens,
     resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") + " (o salário que entrar cobre o resto)" : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
