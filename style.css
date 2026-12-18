@@ -73,9 +73,13 @@ label.check input[type="checkbox"]{width:22px;height:22px;flex:0 0 auto;margin:0
 .resumo.clicavel:hover{border-color:var(--verde)}
 
 #lista-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;align-items:start}
-.coluna-cartao{border:1px solid var(--borda);border-radius:14px;padding:6px 14px 10px;background:#fbfdfb}
+.coluna-cartao{border:1px solid var(--borda);border-radius:14px;padding:4px 12px 8px;background:#fbfdfb}
+.fatura-linha{display:grid;grid-template-columns:74px 1fr auto auto;gap:8px;align-items:center;padding:6px 2px;border-top:1px solid var(--borda);font-size:.92rem}
+.fatura-mes{font-weight:700}
+.fatura-info{color:var(--muted,#667);font-size:.82rem}
+.fatura-valor{font-weight:700;text-align:right}
 .coluna-cartao .item{padding:9px 2px}
-.faturas-cartao{max-height:430px;overflow:auto}
+.faturas-cartao{max-height:300px;overflow:auto}
 .faturas-cartao .nome{font-size:.95rem}
 
 .resumo{position:relative}

@@ -885,11 +885,11 @@ function listaCartoes() {
     const conta = dados().contas.find(c => c.id === k.contaId);
     const faturas = faturasDoCartao(k).filter(f => f.falta > 0.004 || f.mes >= mesAtual());
     const linhas = faturas.map(f => `
-      <div class="item">
-        <div><span class="nome">Fatura de ${mesBR(f.mes)}</span>
-        <small>vence dia ${esc(k.vencimento)} · total ${dinheiro(f.total, "BRL")}${f.pago ? " · já pago " + dinheiro(f.pago, "BRL") : ""}${f.abatido ? " · abatido do crédito extra " + dinheiro(f.abatido, "BRL") : ""}</small></div>
-        <div class="direita"><span class="saldo ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
-        ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : ""}</div>
+      <div class="fatura-linha">
+        <span class="fatura-mes">${mesBR(f.mes)}</span>
+        <span class="fatura-info">vence dia ${esc(k.vencimento)}${f.pago ? " · pago " + dinheiro(f.pago, "BRL") : ""}${f.abatido ? " · crédito extra" : ""}</span>
+        <span class="fatura-valor ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
+        ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditar() ? "" : "disabled"}>Pagar</button>` : "<span></span>"}
       </div>`).join("");
     return `
     <div class="coluna-cartao"><div class="item">
