@@ -1985,16 +1985,17 @@ function idCard(rotulo) {
 function aplicarOrdemPainel() {
   const caixa = $("resumo-cards");
   if (!caixa.children) return;
-  const cards = [...caixa.children];
+  const vistos = new Set();
+  const cards = [...caixa.children].filter(c => { const r = c.querySelector(".rotulo"); const id = idCard(r ? r.textContent : ""); if (vistos.has(id)) { c.remove(); return false; } vistos.add(id); return true; });
   cards.forEach(c => {
     const r = c.querySelector(".rotulo");
     c.dataset.card = idCard(r ? r.textContent : "card");
   });
   const cfg = dados().painel || {};
   const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
-  const niveis = { "sobrou-pra-gastar-r": "Saldos", "entrou-periodo": "Saldos", "saiu-periodo": "Saldos", "saldo-sodexo-r": "Saldos", "saldo-urbs-r": "Saldos", "credito-periodo": "Débitos", "cartoes-de-credito-r": "Débitos", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
-  const nivelDe = c => (cfg.niveis || {})[c.dataset.card] || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Saldos" : "Compromissos");
-  const ordemNivel = { Saldos: 0, "Débitos": 1, Compromissos: 2 };
+  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "credito-periodo": "Saídas", "cartoes-de-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
+  const nivelDe = c => (cfg.niveis || {})[c.dataset.card] || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
+  const ordemNivel = { Saldos: 0, "Saídas": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
   let nivelAtual = "";
   cards.forEach(c => {
@@ -2019,9 +2020,10 @@ function aplicarOrdemPainel() {
         m.textContent = txt; m.title = dir < 0 ? "Mover pra trás" : "Mover pra frente";
         m.onclick = ev => {
           ev.stopPropagation();
-          const irmao = dir < 0 ? c.previousElementSibling : c.nextElementSibling;
+          let irmao = dir < 0 ? c.previousElementSibling : c.nextElementSibling;
+          while (irmao && irmao.classList && irmao.classList.contains("nivel-painel")) irmao = dir < 0 ? irmao.previousElementSibling : irmao.nextElementSibling;
           if (!irmao) return;
-          if (dir < 0) caixa.insertBefore(c, irmao); else caixa.insertBefore(irmao, c);
+          if (dir < 0) caixa.insertBefore(c, irmao); else caixa.insertBefore(c, irmao.nextElementSibling);
           salvarOrdemPainel(); painel();
         };
         c.appendChild(m);
@@ -2042,7 +2044,7 @@ function salvarOrdemPainel() {
   dados().painel = dados().painel || {};
   const filhos = [...$("resumo-cards").children];
   dados().painel.niveis = dados().painel.niveis || {};
-  let nivelPos = "Saldos";
+  let nivelPos = "Entradas";
   filhos.forEach(c => { if (c.classList && c.classList.contains("nivel-painel")) nivelPos = c.textContent; else if (c.dataset.card) dados().painel.niveis[c.dataset.card] = nivelPos; });
   const atuais = filhos.filter(c => c.dataset.card).map(c => c.dataset.card);
   const antiga = dados().painel.ordem || [];
