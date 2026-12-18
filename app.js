@@ -1847,6 +1847,12 @@ $("transporte-saldo-inicial").onclick = () => {
 };
 
 // ---- Compartilhar com outra pessoa ----
+const SECOES = [["painel","Painel"],["contas","Contas"],["lancamentos","Lançamentos"],["cartoes","Cartões"],["compromissos","Compromissos"],["transporte","Transporte"],["casa","Casa"],["dados","Dados"]];
+function aplicarPermissoes() {
+  const espaco = window.fb.espaco; if (!espaco || espaco.ehDono) return;
+  const p = window.fb.permissoes || {};
+  document.querySelectorAll(".abas button").forEach(b => { b.hidden = !p[b.dataset.aba] || p[b.dataset.aba] === "sem"; });
+}
 function listaMembros() {
   const espaco = window.fb.espaco;
   const membros = (espaco && espaco.membrosEmails) || [];
@@ -1881,7 +1887,7 @@ $("exportar").onclick = () => {
 };
 
 // ---- Estado geral ----
-function redesenhar() { preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes(); listaCompromissos(); listaTransporte(); listaMembros(); }
+function redesenhar() { aplicarPermissoes(); preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes(); listaCompromissos(); listaTransporte(); listaMembros(); }
 document.addEventListener("fb-estado", () => {
   const e = window.fb.estado;
   $("carregando").hidden = e !== "iniciando" && e !== "carregando";

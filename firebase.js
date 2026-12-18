@@ -107,7 +107,8 @@ async function abrirEspaco(user) {
     if (!ehDono) {
       try {
         const m = await getDoc(doc(db, "espacos", d.id, "membros", email));
-        window.fb.podeEditar = !!(m.exists() && m.data().permissoes && m.data().permissoes.contas === "editar");
+        window.fb.permissoes = m.exists() ? (m.data().permissoes || {}) : {};
+        window.fb.podeEditar = Object.values(window.fb.permissoes).includes("editar");
       } catch (e) { /* sem permissão de edição: só vê */ }
     }
   }
@@ -200,6 +201,6 @@ window.fb.convidar = async email => {
   const membros = [...new Set([...(espaco.membrosEmails || []), email])];
   await updateDoc(doc(db, "espacos", espaco.id), { membrosEmails: membros, atualizadoEm: serverTimestamp() });
   await setDoc(doc(db, "espacos", espaco.id, "membros", email),
-    { email, permissoes: { contas: "editar" }, convidadoEm: serverTimestamp() });
+    { email, permissoes: { painel: "ver", lancamentos: "ver" }, convidadoEm: serverTimestamp() });
   espaco.membrosEmails = membros;
 };
