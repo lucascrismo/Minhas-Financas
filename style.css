@@ -81,6 +81,8 @@ label.check input[type="checkbox"]{width:22px;height:22px;flex:0 0 auto;margin:0
 #lista-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;align-items:start}
 .coluna-cartao{border:1px solid var(--borda);border-radius:14px;padding:4px 12px 8px;background:#fbfdfb}
 .fatura-linha{display:grid;grid-template-columns:74px 1fr auto auto;gap:8px;align-items:center;padding:6px 2px;border-top:1px solid var(--borda);font-size:.92rem}
+.fatura-linha.clicavel{cursor:pointer}
+.fatura-linha.clicavel:hover,.fatura-linha.clicavel:focus-visible{background:#eef6f0;outline:none}
 .fatura-mes{font-weight:700}
 .fatura-info{color:var(--muted,#667);font-size:.82rem}
 .fatura-valor{font-weight:700;text-align:right}
@@ -150,4 +152,4 @@ body.organizando .resumo.clicavel{cursor:grab}
 .perm-status{color:var(--verde);font-weight:600}
 @media (max-width:560px){.grade-permissoes{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}}
 .mini-barra{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#e5e7eb}.mini-barra i{display:block;height:100%}
-.resumo{text-align:center;align-items:center}.mini-barra{width:100%}
+.resumo{text-align:center;align-items:stretch}.resumo .rotulo,.resumo .valor,.resumo .detalhe{width:100%;text-align:center;overflow-wrap:break-word}.resumo .rotulo{min-height:2.4em;display:flex;align-items:center;justify-content:center}.resumo .valor{margin-top:0}.resumo .detalhe{flex:1;display:flex;flex-direction:column;align-items:stretch}.mini-barra{width:100%;margin-top:auto}.resumo .detalhe .mini-barra{margin-top:auto;padding-top:0;position:relative;top:8px}

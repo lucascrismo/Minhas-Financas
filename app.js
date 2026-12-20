@@ -685,9 +685,22 @@ function painel() {
   const periodo = periodoSelecionado();
   const tm = totaisPeriodo(periodo, visao);
   const detalhes = {};
+  const PALETA_MINI = ["#06b6d4","#b3261e","#eab308","#22c55e","#a855f7","#f97316","#3b82f6","#ec4899"];
   const miniBarra = partes => {
-    const tot = partes.reduce((s2,p)=>s2+Math.max(0,p.valor),0); if (!tot) return "";
-    return `<div class="mini-barra">${partes.filter(p=>p.valor>0).map(p=>`<i style="width:${(p.valor/tot*100).toFixed(1)}%;background:${p.cor}" title="${esc(p.nome)} ${dinheiro(p.valor,"BRL")}"></i>`).join("")}</div>`;
+    const tot = partes.reduce((s2,p)=>s2+Math.max(0,p.valor||0),0); if (!tot) return "";
+    return `<div class="mini-barra" role="img" aria-label="${esc(partes.filter(p=>p.valor>0).map(p=>p.nome+" "+dinheiro(p.valor,"BRL")).join(", "))}">${partes.filter(p=>p.valor>0).map((p,idx)=>`<i style="width:${(p.valor/tot*100).toFixed(1)}%;background:${p.cor||PALETA_MINI[idx%PALETA_MINI.length]}" title="${esc(p.nome)} ${dinheiro(p.valor,"BRL")}"></i>`).join("")}</div>`;
+  };
+  // Agrupa itens {nome,valor} somando nomes repetidos (ex.: categoria),
+  // na mesma base do total do quadrante: a soma das partes e o total.
+  const barraDeItens = itens => {
+    const mapa = new Map();
+    (itens||[]).forEach(i=>{ const v=Number(i.valor)||0; if (v>0) mapa.set(i.nome,(mapa.get(i.nome)||0)+v); });
+    return miniBarra([...mapa.entries()].sort((a,b)=>b[1]-a[1]).map(([nome,valor])=>({nome,valor})));
+  };
+  const barraPorCategoria = itens => {
+    const mapa = new Map();
+    (itens||[]).forEach(i=>{ const nome=(i.detalhe||"").split(" · ").find(t=>t && !/^\d{2}\//.test(t)) || i.nome; const v=Number(i.valor)||0; if (v>0) mapa.set(nome,(mapa.get(nome)||0)+v); });
+    return miniBarra([...mapa.entries()].sort((a,b)=>b[1]-a[1]).map(([nome,valor])=>({nome,valor})));
   };
   const card = (detalhe, rotulo, valor, detalheTxt, extra) =>
     `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
@@ -710,11 +723,11 @@ function painel() {
     itens: livres.filter(c => moedasDaConta(c).includes("BRL")).map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: saldoAte(c, "BRL", fimPainel) })),
     vazio: "Nenhuma conta livre em R$ cadastrada." };
   html += card("sobrou", "Sobrou pra gastar (R$)", `<span class="${disponivel < 0 ? "negativo" : "positivo"}">${dinheiro(disponivel, "BRL")}</span>`,
-    "");
+    barraDeItens(detalhes.sobrou.itens));
   detalhes.entrou = { titulo: "Entrou " + periodo.rotulo, itens: itensFluxo("entrou"),
     resumo: `Total que entrou ${periodo.rotulo}: ${dinheiro(tm.entrou, "BRL")} (sem a recarga do vale).`, vazio: "Nenhuma entrada lançada neste período." };
   html += card("entrou", `Entrou ${esc(periodo.rotulo)} (R$)`, `<span class="positivo">${dinheiro(tm.entrou, "BRL")}</span>`,
-    "");
+    barraPorCategoria(detalhes.entrou.itens));
   const vales = contas.filter(c => naVisao(c.dono, visao) && contaVale(c));
   if (vales.length) vales.forEach(c => {
     const chave = "sodexo-" + c.id;
@@ -734,7 +747,10 @@ function painel() {
         detalhe: dataBR(l.data) + (l.tipo === "transporte_compra" ? " · compra de saldo (taxa " + dinheiro(l.taxa, "BRL") + " fora do saldo)" : " · uso/passagem"),
         valor: l.tipo === "transporte_compra" ? (Number(l.valorSaldo) || 0) : -(Number(l.valor) || 0) })),
     vazio: "Nenhuma compra ou uso de transporte lançado ainda." };
-  html += card("urbs", "Saldo Urbs (R$)", `<span class="positivo">${dinheiro(saldoTransporte(), "BRL")}</span>`, "");
+  const urbsEntradas = (Number((dados().transporte||{}).saldoInicial)||0) + lancamentos().filter(l=>l.tipo==="transporte_compra").reduce((s2,l)=>s2+(Number(l.valorSaldo)||0),0);
+  const urbsUsado = lancamentos().filter(l=>l.tipo==="transporte_uso").reduce((s2,l)=>s2+(Number(l.valor)||0),0);
+  html += card("urbs", "Saldo Urbs (R$)", `<span class="positivo">${dinheiro(saldoTransporte(), "BRL")}</span>`,
+    (urbsEntradas>0 ? `Abastecido ${dinheiro(urbsEntradas,"BRL")} · usado ${dinheiro(urbsUsado,"BRL")}` : "") + miniBarra([{nome:"Saldo restante",valor:Math.max(0,saldoTransporte()),cor:"#22c55e"},{nome:"Ja usado",valor:urbsUsado,cor:"#eab308"}]));
   detalhes.previsto = { titulo: "Contas previstas em " + mesBR(proxMes), itens: previsto.itens,
     resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual, respeitando o mês de início de cada um." : ""}`,
     vazio: "Nada previsto ainda. Cadastre boletos, assinaturas e dívidas na aba Compromissos e elas aparecem aqui." };
@@ -746,7 +762,9 @@ function painel() {
     vazio: "Nada previsto pro mês que vem ainda." };
   html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar em " + mesBR(proxMes) + " (R$)" : "Folga em " + mesBR(proxMes) + " (R$)"}`,
     `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</span>`,
-    "");
+    faltaCompletar > 0.004
+      ? `Previsto ${dinheiro(previsto.total,"BRL")} · disponivel ${dinheiro(Math.max(0,disponivel),"BRL")}` + miniBarra([{nome:"Ja disponivel",valor:Math.max(0,disponivel),cor:"#22c55e"},{nome:"Falta completar",valor:faltaCompletar,cor:"#b3261e"}])
+      : `Previsto ${dinheiro(previsto.total,"BRL")} · disponivel ${dinheiro(Math.max(0,disponivel),"BRL")}` + miniBarra([{nome:"Previsto do mes",valor:previsto.total,cor:"#eab308"},{nome:"Folga",valor:Math.max(0,disponivel)-previsto.total,cor:"#22c55e"}]));
   const porMoedaReservado = {};
   reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAte(c, s.moeda, fimPainel); }));
   Object.keys(porMoedaReservado).forEach(m => {
@@ -754,7 +772,7 @@ function painel() {
     detalhes[chave] = { titulo: "Reservado (" + m + ")", resumo: "Saldo reservado não entra no disponível pra gastar.",
       itens: reservadas.filter(c => moedasDaConta(c).includes(m)).map(c => ({ nome: c.nome, detalhe: (c.reservadoPara || "reservado") + " · " + nomeDoDono(c.dono), valor: saldoAte(c, m, fimPainel), moeda: m })) };
     html += card(chave, `Reservado (${esc(m)})`, dinheiro(porMoedaReservado[m], m),
-      reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", "));
+      reservadas.map(c => esc(c.nome) + (c.reservadoPara ? " · " + esc(c.reservadoPara) : "")).join(", ") + barraDeItens(detalhes[chave].itens));
   });
   const moedasLivres = [...new Set(livres.flatMap(c => moedasDaConta(c)))].filter(m => m !== "BRL");
   moedasLivres.forEach(m => {
@@ -762,25 +780,25 @@ function painel() {
     const totalM = livres.reduce((s, c) => s + (moedasDaConta(c).includes(m) ? saldoAte(c, m, fimPainel) : 0), 0);
     detalhes[chave] = { titulo: "Disponível (" + m + ")", itens: livres.filter(c => moedasDaConta(c).includes(m))
       .map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: saldoAte(c, m, fimPainel), moeda: m })) };
-    html += card(chave, `Disponível (${esc(m)})`, dinheiro(totalM, m), "Contas livres");
+    html += card(chave, `Disponível (${esc(m)})`, dinheiro(totalM, m), "Contas livres" + barraDeItens(detalhes[chave].itens));
   });
   const investido = contas.filter(c => naVisao(c.dono, visao)).reduce((s, c) => s + (Number(c.investido) || 0), 0);
   if (investido > 0.004) {
     detalhes.investido = { titulo: "Guardado em investimento", resumo: "Não entra no saldo em caixa até resgatar.",
       itens: contas.filter(c => naVisao(c.dono, visao) && (Number(c.investido) || 0) > 0.004)
         .map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: Number(c.investido) || 0 })) };
-    html += card("investido", "Guardado em investimento (R$)", dinheiro(investido, "BRL"), "Não entra no saldo em caixa até resgatar");
+    html += card("investido", "Guardado em investimento (R$)", dinheiro(investido, "BRL"), "Não entra no saldo em caixa até resgatar" + barraDeItens(detalhes.investido.itens));
   }
   detalhes.contas = { titulo: "Contas", itens: contas.map(c => ({ nome: c.nome, detalhe: (TIPOS[c.tipo] || c.tipo) + " · " + nomeDoDono(c.dono) + (c.reservado ? " · reservado" : ""),
     valor: moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : null })), vazio: "Cadastre a primeira na aba Contas." };
-  html += card("contas", "Contas", String(contas.length), contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas");
+  html += card("contas", "Contas", String(contas.length), (contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas") + barraDeItens(contas.filter(c=>moedasDaConta(c).includes("BRL")).map(c=>({nome:c.nome,valor:Math.max(0,saldoAte(c,"BRL",fimPainel))}))));
   detalhes.cartoes = { titulo: "Cartões", itens: cartoes.map(k => ({ nome: k.nome, detalhe: "fecha dia " + (k.fechamento || "?") + " · vence dia " + (k.vencimento || "?") + " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro(disponivelExibido(k), "BRL"), valor: saldoDevedor(k) })),
     resumo: "Valor ao lado é o saldo devedor de cada cartão.", vazio: "Cadastre na aba Cartões." };
-  html += card("cartoes", "Cartões", String(cartoes.length), cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões");
+  html += card("cartoes", "Cartões", String(cartoes.length), (cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões") + miniBarra(cartoes.map(k=>({nome:k.nome+" (devedor)",valor:Math.max(0,saldoDevedor(k)),cor:k.cor}))));
   detalhes.saiu = { titulo: "Gastos do mês " + periodo.rotulo, itens: itensFluxo("saiu"),
     resumo: `Total que saiu das contas ${periodo.rotulo}: ${dinheiro(tm.saiu, "BRL")} (débito, Pix, faturas pagas, uso Urbs e taxas; sem gasto no vale).`, vazio: "Nada saiu das contas neste período." };
   html += card("saiu", `Gastos do mês ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
-    "");
+    barraPorCategoria(detalhes.saiu.itens));
   const devedor = devedorAte(fimPainel, visao);
   const mesCredDet = periodoPainel.fim.slice(0, 7);
   const itensCredito = mesCredDet > mesAtual()
@@ -797,7 +815,7 @@ function painel() {
     : tm.credito;
   const cobradoMes = mesCred > mesAtual() ? cartoes.filter(k => naVisao(k.dono, visao)).reduce((s2, k) => s2 + faturasDoCartao(k).filter(f => f.mes === mesCred).reduce((s3, f) => s3 + Math.max(0, f.falta), 0), 0) + pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId).reduce((s2, l) => s2 + pixParcelaNoMes(l, mesCred, fimPainel), 0) : creditoMes;
   const descontoMes = Math.max(0, creditoMes - cobradoMes);
-  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado: ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}` + miniBarra([{nome:"Será cobrado",valor:cobradoMes,cor:"#b3261e"},{nome:"Desconto",valor:descontoMes,cor:"#22c55e"}]) : "");
+  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado: ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}` + miniBarra([{nome:"Será cobrado",valor:cobradoMes,cor:"#b3261e"},{nome:"Desconto",valor:descontoMes,cor:"#22c55e"}]) : miniBarra(cartoes.filter(k=>naVisao(k.dono,visao)).map(k=>({nome:k.nome,valor:lancamentos().filter(l=>l.tipo==="saida"&&l.forma==="credito"&&l.cartaoId===k.id&&periodo.teste(l.data||"")&&naVisao(l.dono,visao)).reduce((s2,l)=>s2+(Number(l.valor)||0),0),cor:k.cor}))));
   const mesFat = periodoPainel.fim.slice(0, 7);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -814,7 +832,7 @@ function painel() {
   const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
   detalhes.faturas = { titulo: "Faturas Crédito em " + mesBR(mesFat), itens: itensFaturas,
     resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
-  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, miniBarra(cartoes.map(k=>({nome:k.nome,valor:faturasDoCartao(k).filter(f=>f.mes===mesFat).reduce((s2,f)=>s2+Math.max(0,f.falta),0),cor:k.cor||"#94a3b8"}))));
+  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, miniBarra(itensFaturas.map(i=>{ const k=cartoes.find(x=>i.nome==="Fatura "+x.nome+" de "+mesBR(mesFat)); return {nome:i.nome.replace(/^Fatura /,"").replace(/ de .*$/,""),valor:i.valor,cor:k?k.cor:"#a855f7"}; })));
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -823,14 +841,15 @@ function painel() {
       valor: Number(c.valor) || 0 })),
     resumo: `Total de assinaturas em ${mesBR(mesRef)}: ${dinheiro(assin, "BRL")} por mês, incluindo as embutidas em outra fatura (essas não somam de novo nas contas previstas).`,
     vazio: "Nenhuma assinatura valendo neste mês. Cadastre na aba Compromissos." };
-  html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), "");
+  html += card("assinaturas", "Assinaturas por mês (R$)", dinheiro(assin, "BRL"), barraDeItens(detalhes.assinaturas.itens));
   const mesDiv = periodoPainel.fim.slice(0, 7); const div = dividasEContasDoMes(mesDiv, visao, fimPainel);
   detalhes.dividas = { titulo: "Boletos",
     itens: div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo + " · " + i.detalhe, valor: i.valor })),
     resumo: `Dívidas/acordos (total ainda devido): ${dinheiro(div.totalDividas, "BRL")} + boletos e contas de ${mesBR(mesRef)}: ${dinheiro(div.totalBoletos, "BRL")} = ${dinheiro(div.total, "BRL")}. Assinaturas embutidas ficam fora (já na outra fatura), Pix no crédito e faturas ficam em Faturas a pagar, e Contas previstas é o mês seguinte — nada contado duas vezes.`,
     vazio: "Nenhuma dívida nem boleto valendo neste mês. Cadastre na aba Compromissos." };
   html += card("dividas", "Boletos (R$)", `<span class="negativo">${dinheiro(div.total, "BRL")}</span>`,
-    `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(div.totalBoletos, "BRL")}` + miniBarra([{nome:"Acordos",valor:div.totalDividas,cor:"#06b6d4"},{nome:"Boletos",valor:div.totalBoletos,cor:"#eab308"}]));
+    (()=>{ const assinMes=div.itens.filter(i=>/^Assinaturas de /.test(i.grupo)).reduce((s2,i)=>s2+i.valor,0); const boletosPuros=Math.max(0,div.totalBoletos-assinMes);
+      return `Acordos ${dinheiro(div.totalDividas, "BRL")} · Boletos ${dinheiro(boletosPuros, "BRL")}${assinMes>0.004?" · Assinaturas "+dinheiro(assinMes,"BRL"):""}` + miniBarra([{nome:"Acordos",valor:div.totalDividas,cor:"#06b6d4"},{nome:"Boletos",valor:boletosPuros,cor:"#eab308"},{nome:"Assinaturas",valor:assinMes,cor:"#a855f7"}]); })());
   const totalContasMes = div.total + totalFaturasMes;
   detalhes["contas-mes"] = { titulo: "Contas do mês em " + mesBR(mesDiv), itens: [...div.itens.map(i => ({ nome: i.nome, detalhe: i.grupo, valor: i.valor })), ...detalhes.faturas.itens], resumo: `Boletos/acordos ${dinheiro(div.total, "BRL")} + cartões ${dinheiro(totalFaturasMes, "BRL")} = ${dinheiro(totalContasMes, "BRL")}.` };
   html += card("contas-mes", `Contas do mês em ${mesBR(mesDiv)} (R$)`, `<span class="negativo">${dinheiro(totalContasMes, "BRL")}</span>`, `Boletos ${dinheiro(div.total, "BRL")} · Cartões ${dinheiro(totalFaturasMes, "BRL")}` + miniBarra([{nome:"Boletos",valor:div.total,cor:"#06b6d4"},{nome:"Cartões",valor:totalFaturasMes,cor:"#b3261e"}]));
@@ -964,6 +983,48 @@ $("dc-excluir").onclick = () => {
 };
 
 // ---- Cartões ----
+// Lancamentos que compoem uma fatura (v89): compras/parcelas, Pix no
+// credito vinculado e estornos. A soma dos itens e o total bruto da
+// fatura; pagamento e credito extra abatido vao no resumo, nao como
+// item, pra nao parecer compra nova.
+function itensDaFatura(cartao, mes) {
+  const itens = [];
+  lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && l.cartaoId === cartao.id)
+    .forEach(l => parcelasDoLancamento(l).filter(p => p.mes === mes).forEach(p => {
+      itens.push({ nome: l.descricao || "Compra no crédito", data: l.data || "", criadoEm: l.criadoEm || 0,
+        detalhe: dataBR(l.data) + (l.categoria ? " · " + l.categoria : "")
+          + (p.total > 1 ? " · parcela " + p.numero + "/" + p.total + " de " + dinheiro(l.valor, "BRL") : " · à vista"),
+        valor: p.valor });
+    }));
+  lancamentos().filter(l => l.tipo === "pix_credito" && l.cartaoId === cartao.id)
+    .forEach(l => {
+      const n = Math.max(1, Number(l.parcelas) || 1);
+      for (let i = 0; i < n; i++) if (somarMes(l.faturaInicio || mesAtual(), i) === mes) {
+        itens.push({ nome: l.descricao || "Pix no crédito", data: l.data || "", criadoEm: l.criadoEm || 0,
+          detalhe: dataBR(l.data) + " · Pix no crédito" + (n > 1 ? " · parcela " + (i + 1) + "/" + n : ""),
+          valor: Number(l.valorParcela) || 0 });
+      }
+    });
+  lancamentos().filter(l => l.tipo === "estorno" && l.cartaoId === cartao.id && l.faturaMes === mes)
+    .forEach(l => itens.push({ nome: l.descricao || "Estorno", data: l.data || "", criadoEm: l.criadoEm || 0,
+      detalhe: dataBR(l.data) + " · estorno (abate a fatura)", valor: -(Number(l.valor) || 0) }));
+  itens.sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm - b.criadoEm || b.valor - a.valor);
+  return itens;
+}
+function detalheFatura(cartaoId, mes) {
+  const cartao = cartaoPorId(cartaoId);
+  if (!cartao) return;
+  const itens = itensDaFatura(cartao, mes);
+  const soma = itens.reduce((s, i) => s + i.valor, 0);
+  const f = faturasDoCartao(cartao).find(x => x.mes === mes) || { pago: 0, abatido: 0, falta: Math.max(0, soma) };
+  const partes = ["Lançamentos: " + dinheiro(soma, "BRL")];
+  if (f.pago > 0.004) partes.push("pago " + dinheiro(f.pago, "BRL"));
+  if (f.abatido > 0.004) partes.push("crédito extra abatido " + dinheiro(f.abatido, "BRL"));
+  partes.push("falta " + dinheiro(f.falta, "BRL"));
+  abrirDetalhePainel("Fatura " + cartao.nome + " · " + mesBR(mes), itens,
+    partes.join(" · ") + " · vence dia " + (cartao.vencimento || "?"),
+    "Nenhum lançamento previsto nesta fatura.");
+}
 function listaCartoes() {
   const cartoes = dados().cartoes;
   $("novo-cartao").disabled = !podeEditarSecao("cartoes") || !dados().contas.length;
@@ -979,7 +1040,7 @@ function listaCartoes() {
     const conta = dados().contas.find(c => c.id === k.contaId);
     const faturas = faturasDoCartao(k).filter(f => f.falta > 0.004 || f.mes >= mesAtual());
     const linhas = faturas.map(f => `
-      <div class="fatura-linha">
+      <div class="fatura-linha clicavel" data-fatura="${esc(k.id)}|${esc(f.mes)}" tabindex="0" role="button" title="Clique para ver os lançamentos desta fatura">
         <span class="fatura-mes">${mesBR(f.mes)}</span>
         <span class="fatura-info">vence dia ${esc(k.vencimento)}${f.pago ? " · pago " + dinheiro(f.pago, "BRL") : ""}${f.abatido ? " · crédito extra" : ""}</span>
         <span class="fatura-valor ${f.falta > 0.004 ? "negativo" : "positivo"}">${f.falta > 0.004 ? dinheiro(f.falta, "BRL") : "paga ✓"}</span>
@@ -1001,6 +1062,15 @@ function listaCartoes() {
   document.querySelectorAll("[data-pagar]").forEach(b => b.onclick = () => {
     const [cartaoId, mes, falta] = b.dataset.pagar.split("|");
     abrirPagamento(cartaoId, mes, Number(falta));
+  });
+  document.querySelectorAll("[data-fatura]").forEach(elF => {
+    const abrir = ev => {
+      if (ev && ev.target && ev.target.closest && ev.target.closest("[data-pagar]")) return;
+      const [cartaoId, mes] = elF.dataset.fatura.split("|");
+      detalheFatura(cartaoId, mes);
+    };
+    elF.onclick = abrir;
+    elF.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(ev); } };
   });
 }
 
