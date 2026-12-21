@@ -31,7 +31,7 @@ window.fb = {
   usuario: null, estado: "iniciando", erro: "",
   espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], integracaoViagem: {} },
   // Lista de compras mora em documento separado (dados/lista).
-  listaDados: { listas: [], produtosAprendidos: {} },
+  listaDados: { listas: [], produtosAprendidos: {}, notasAvulsas: [] },
   podeEditar: false, podeEditarLista: false, permissoes: {},
   entrar: entrarGoogle, sair, salvarDados, salvarLista,
   viagem: { estado: "desconectado", usuario: null, viagens: [], erro: "" },
@@ -164,7 +164,8 @@ async function abrirEspaco(user) {
     pararEscutaLista = onSnapshot(doc(db, "espacos", espacoRef.id, "dados", "lista"), (s) => {
       const d = s.exists() ? s.data() : {};
       window.fb.listaDados = { listas: Array.isArray(d.listas) ? d.listas : [],
-        produtosAprendidos: d.produtosAprendidos && typeof d.produtosAprendidos === "object" ? d.produtosAprendidos : {} };
+        produtosAprendidos: d.produtosAprendidos && typeof d.produtosAprendidos === "object" ? d.produtosAprendidos : {},
+        notasAvulsas: Array.isArray(d.notasAvulsas) ? d.notasAvulsas : [] };
       if (!temAcessoFinancasFb()) window.fb.estado = "ok";
       status("Salvo ✓");
       avisar();
@@ -237,6 +238,7 @@ function salvarLista() {
       await setDoc(doc(db, "espacos", window.fb.espaco.id, "dados", "lista"), {
         listas: (window.fb.listaDados && window.fb.listaDados.listas) || [],
         produtosAprendidos: (window.fb.listaDados && window.fb.listaDados.produtosAprendidos) || {},
+        notasAvulsas: (window.fb.listaDados && window.fb.listaDados.notasAvulsas) || [],
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -396,7 +398,7 @@ async function iniciarAuth() {
     window.fb.estado = "sem-login";
     window.fb.espaco = null;
     window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], integracaoViagem: {} };
-    window.fb.listaDados = { listas: [], produtosAprendidos: {} };
+    window.fb.listaDados = { listas: [], produtosAprendidos: {}, notasAvulsas: [] };
     window.fb.permissoes = {};
     window.fb.podeEditar = false; window.fb.podeEditarLista = false;
     avisar();

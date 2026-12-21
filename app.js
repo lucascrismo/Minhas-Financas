@@ -2028,7 +2028,9 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "nota-chave", "nota-qr", "nota-itens", "nota-limpar"];
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-itens", "nota-limpar",
+     "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
+     "notaav-categoria", "notaav-forma", "notaav-conta", "notaav-bolso", "notaav-cartao", "notaav-fatura", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
@@ -2147,6 +2149,7 @@ function listaComprasDados() {
   // v93: código→nome aprendido, compartilhado no espaço (Lucas e Emily reaproveitam)
   if (!window.fb.listaDados.produtosAprendidos || typeof window.fb.listaDados.produtosAprendidos !== "object")
     window.fb.listaDados.produtosAprendidos = {};
+  if (!Array.isArray(window.fb.listaDados.notasAvulsas)) window.fb.listaDados.notasAvulsas = [];
   return window.fb.listaDados;
 }
 function produtoAprendidoCompartilhado(codigo) {
@@ -2171,6 +2174,10 @@ const listasCompras = () => listaComprasDados().listas;
 let listaAtualId = "";
 let itemEditandoId = "";
 function ehCompraAvulsa(l) { return !!l && l.tipo === "avulsa"; }
+// v100: lista criada em "+ Nova lista" nasce de planejamento: inclusao simples
+// (so nome/quantidade) no topo; bipar codigo, preco e nota ficam abaixo.
+// Compra avulsa e listas antigas nao mostram o bloco de planejamento.
+function ehListaPlanejamento(l) { return !!l && !ehCompraAvulsa(l) && l.planejamento === true; }
 function listaAtual() {
   const listas = listasCompras();
   return listas.find(l => l.id === listaAtualId) || listas[0] || null;
@@ -2196,6 +2203,10 @@ function extrairChaveNFCe(texto) {
 // Itens da nota colados: "nome; quantidade; preço unitário; código" por linha.
 // Aceita ; | ou tab como separador e vírgula brasileira nos números.
 function parseItensNota(texto) {
+  const colados = parseItensNotaColados(texto);
+  return colados.length ? colados : parseTextoNotaSefaz(texto);
+}
+function parseItensNotaColados(texto) {
   return String(texto || "").split(/\r?\n/).map(linha => linha.trim()).filter(Boolean)
     .map(linha => {
       const partes = linha.split(/[;|\t]/).map(x => x.trim());
@@ -2261,6 +2272,15 @@ function renderListaCompras() {
   const total = totalItensLista(itens), pegos = totalItensLista(itens, true);
   const qtdPegos = itens.filter(i => i.pego).length;
   const avulsa = ehCompraAvulsa(atual);
+  const planejamento = ehListaPlanejamento(atual);
+  if ($("planejamento-lista")) $("planejamento-lista").hidden = !planejamento;
+  // Na lista de planejamento, os itens ficam logo abaixo do bloco simples e
+  // as opcoes de bipar/preco/nota vem depois; nas demais, ordem de sempre.
+  const caixaItens = $("lista-itens");
+  if (planejamento && $("planejamento-lista") && typeof $("planejamento-lista").after === "function" && caixaItens)
+    $("planejamento-lista").after(caixaItens);
+  else if (!planejamento && $("item-ajuda") && typeof $("item-ajuda").after === "function" && caixaItens)
+    $("item-ajuda").after(caixaItens);
   const unidadesCarrinho = itens.filter(i => i.pego).reduce((s, i) => s + (Number(i.qtd) || 0), 0);
   $("lista-totais").innerHTML = (avulsa ? [
     ["Total da compra", dinheiro(pegos, "BRL"), "somando pelo preço de prateleira"],
@@ -2284,18 +2304,20 @@ function renderListaCompras() {
     $("lista-item-titulo").textContent = avulsa ? "Registrar produto que pegou" : "Adicionar item";
   if ($("item-ajuda")) $("item-ajuda").textContent = avulsa
     ? "Compra avulsa: leia o código de barras ou digite código, nome, quantidade e preço da prateleira de cada produto ao pegar — o total soma na hora. Repetir o mesmo código soma na quantidade. No fim, confira com a nota abaixo."
-    : "Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.";
+    : planejamento
+      ? "No mercado: bipar o código ou editar o item planejado para pôr o preço da prateleira, e marcar a caixinha ao pegar. No fim, confira com a nota abaixo."
+      : "Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.";
   $("lista-itens").innerHTML = !atual
     ? `<p class="vazio">Crie a primeira lista acima para começar do zero.</p>`
     : !itens.length
-      ? `<p class="vazio">${avulsa ? "Carrinho vazio: registre o primeiro produto que pegar, com código de barras e preço da prateleira." : "Lista vazia: adicione o primeiro item com o preço da prateleira."}</p>`
+      ? `<p class="vazio">${avulsa ? "Carrinho vazio: registre o primeiro produto que pegar, com código de barras e preço da prateleira." : planejamento ? "Nenhum item planejado ainda: digite arroz, feijão, leite… no campo acima." : "Lista vazia: adicione o primeiro item com o preço da prateleira."}</p>`
       : itens.map(i => {
           const hist = ultimoPrecoProduto(i, atual.id);
           return `<div class="lista-item${(avulsa ? !i.pego : i.pego) ? " riscado" : ""}">
             <input class="pego-check" type="checkbox" data-item-pego="${esc(i.id)}"${i.pego ? " checked" : ""} aria-label="Marcar ${esc(i.nome)} como pego">
             <div><span class="nome">${esc(i.nome)}</span>
-              <small>${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")}${i.codigo ? " · código " + esc(i.codigo) : ""}${hist ? " · última vez " + dinheiro(hist.preco, "BRL") + (hist.mercado ? " em " + esc(hist.mercado) : "") : ""}</small></div>
-            <div class="direita"><span class="subtotal">${dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL")}</span>
+              <small>${Number(i.preco) > 0 ? esc(String(i.qtd).replace(".", ",")) + " × " + dinheiro(i.preco, "BRL") : esc(String(i.qtd).replace(".", ",")) + " un. · planejado, sem preço ainda"}${i.codigo ? " · código " + esc(i.codigo) : ""}${hist ? " · última vez " + dinheiro(hist.preco, "BRL") + (hist.mercado ? " em " + esc(hist.mercado) : "") : ""}</small></div>
+            <div class="direita"><span class="subtotal">${Number(i.preco) > 0 ? dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL") : "—"}</span>
               <span class="acoes-item"><button class="editar" data-item-editar="${esc(i.id)}" type="button">Editar</button><button class="editar" data-item-excluir="${esc(i.id)}" type="button">Excluir</button></span></div>
           </div>`;
         }).join("");
@@ -2320,7 +2342,7 @@ function atualizarStatusChave() {
   if (!texto) { status.textContent = ""; return; }
   const chave = extrairChaveNFCe(texto);
   status.textContent = chave
-    ? "Chave reconhecida: " + chave + ". Cole os itens da nota abaixo para comparar item a item."
+    ? "Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo."
     : "Não achei uma chave de 44 dígitos nesse texto. Confira a chave/QR Code ou cole só os itens da nota abaixo.";
 }
 function limparFormularioItem() {
@@ -2388,6 +2410,227 @@ function renderComparacaoNota(resultado) {
     ${resultado.totalAMenos < -0.004 ? `<p>Itens mais baratos na nota somaram ${dinheiro(-resultado.totalAMenos, "BRL")} a menos.</p>` : ""}
     ${linhas}${fora}`;
 }
+
+// ---- SEFAZ / NFC-e (v99) ----
+// Investigado em 21/12/2026: a consulta completa da SEFAZ-PR pede chave +
+// texto da imagem (captcha) e ambiente; o QR Code aponta para
+// fazenda.pr.gov.br/nfce/qrcode?p=CHAVE|2|1|1|HASH (http, sem CORS
+// conhecido). De uma pagina https (GitHub Pages) o navegador tende a barrar
+// a leitura automatica (CORS/mixed content/captcha) e a API/WebService
+// oficial exige certificado. Entao: tenta buscar e interpretar a pagina da
+// nota; se barrar, abre a nota oficial em nova aba e a pessoa cola os itens
+// (o campo tambem entende o texto da pagina colado). Sem promessa falsa.
+function urlOficialNota(texto) {
+  const bruto = String(texto || "").trim();
+  if (/fazenda\.pr\.gov\.br/i.test(bruto)) return bruto.replace(/^http:/i, "https:");
+  const chave = extrairChaveNFCe(bruto);
+  // Sem o hash do QR, o caminho oficial e a consulta pela chave (com captcha).
+  return chave ? "https://www.fazenda.pr.gov.br/nfce/consulta" : "";
+}
+function textoDaPaginaNota(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<\/(tr|p|div|li|h\d)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/t[dh]>/gi, " ; ").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/[ \t]+/g, " ");
+}
+// Interpreta o texto da pagina DANFE NFC-e colado/buscado. Formatos comuns:
+// "NOME (codigo) Qtd.: 1 UN: UN Vl. Unit.: 24,99 Vl. Total 24,99" e linhas
+// de tabela "nome ; qtd ; unidade ; preco unitario ; total".
+function parseTextoNotaSefaz(texto) {
+  const limpo = /<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || "");
+  const itens = [];
+  const reDanfe = /([^\n;]{3,}?)\s*\((\d{4,14})\)\s*Qtd\.?:?\s*([\d.,]+)\s*(?:UN|Un\.?|unidade)?[^0-9\n]*Vl\.?\s*Unit\.?:?\s*([\d.,]+)/gi;
+  let m;
+  while ((m = reDanfe.exec(limpo)) !== null) {
+    const nome = m[1].replace(/\s+/g, " ").trim();
+    if (!nome || /total|desconto|pagamento/i.test(nome)) continue;
+    itens.push({ id: uid(), nome, qtd: parseValorBR(m[3]) || 1, preco: parseValorBR(m[4]), codigo: soDigitos(m[2]) });
+  }
+  if (itens.length) return itens;
+  limpo.split(/\r?\n/).forEach(linha => {
+    const partes = linha.split(/[;|\t]/).map(x => x.trim()).filter(Boolean);
+    if (partes.length < 4) return;
+    const nums = partes.slice(1).map(parseValorBR);
+    const qtd = nums[0], preco = nums.find((v, i) => i > 0 && v > 0);
+    if (partes[0].length >= 3 && qtd > 0 && preco > 0 && !/total|desconto|qtd|quantidade/i.test(partes[0]))
+      itens.push({ id: uid(), nome: partes[0], qtd, preco, codigo: "" });
+  });
+  return itens;
+}
+async function buscarItensSefaz(texto, fetchFn) {
+  const url = urlOficialNota(texto);
+  const chave = extrairChaveNFCe(texto);
+  if (!chave) return { ok: false, motivo: "sem-chave", itens: [] };
+  if (!/nfce\/qrcode/i.test(url)) return { ok: false, motivo: "so-chave-captcha", itens: [], url };
+  const buscar = fetchFn || (typeof fetch !== "undefined" ? fetch : null);
+  if (!buscar) return { ok: false, motivo: "sem-fetch", itens: [], url };
+  try {
+    const resp = await buscar(url);
+    if (!resp || !resp.ok) return { ok: false, motivo: "http-" + (resp ? resp.status : "?"), itens: [], url };
+    const itens = parseTextoNotaSefaz(await resp.text());
+    return itens.length ? { ok: true, itens, url } : { ok: false, motivo: "sem-itens-na-pagina", itens: [], url };
+  } catch (e) { // CORS/mixed content/rede: o navegador barra aqui
+    return { ok: false, motivo: "bloqueado-navegador", itens: [], url };
+  }
+}
+const itensParaTextoNota = itens => (itens || [])
+  .map(i => [i.nome, String(i.qtd).replace(".", ","), String(i.preco).replace(".", ","), i.codigo || ""].join("; ")).join("\n");
+// contexto: { campoChave, campoItens, status, aoPreencher(itens) }
+async function sincronizarItensSefaz(ctx, fetchFn) {
+  const texto = ctx.campoChave ? ctx.campoChave.value : "";
+  if (!extrairChaveNFCe(texto)) {
+    if (ctx.status) ctx.status.textContent = "Leia o QR Code ou cole a chave de 44 dígitos primeiro.";
+    return { ok: false, motivo: "sem-chave", itens: [] };
+  }
+  if (ctx.status) ctx.status.textContent = "Buscando os itens da nota na SEFAZ…";
+  const r = await buscarItensSefaz(texto, fetchFn);
+  if (r.ok) {
+    if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(r.itens);
+    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns), total " + dinheiro(totalItensLista(r.itens), "BRL") + ".";
+    if (ctx.aoPreencher) ctx.aoPreencher(r.itens);
+  } else if (ctx.status) {
+    ctx.status.textContent = "A SEFAZ não liberou a leitura automática aqui (captcha/bloqueio do navegador). Toque em “Abrir nota oficial”, copie os itens e cole no campo abaixo.";
+  }
+  return r;
+}
+function abrirNotaOficial(texto) {
+  const url = urlOficialNota(texto);
+  if (!url) { alert("Leia o QR Code ou cole a chave da nota primeiro."); return ""; }
+  if (typeof window !== "undefined" && window.open) window.open(url, "_blank", "noopener");
+  return url;
+}
+
+// ---- Nota avulsa (v99): lancar a nota direto nas Financas ----
+let abaListaAtual = "listas"; // listas | nota
+function mostrarAbaLista(aba) {
+  abaListaAtual = aba === "nota" ? "nota" : "listas";
+  if ($("lista-aba-listas")) $("lista-aba-listas").hidden = abaListaAtual !== "listas";
+  if ($("lista-aba-nota")) $("lista-aba-nota").hidden = abaListaAtual !== "nota";
+  if ($("lista-total-fixo")) $("lista-total-fixo").hidden = abaListaAtual !== "listas";
+  const bL = $("lista-aba-btn-listas"), bN = $("lista-aba-btn-nota");
+  if (bL && bL.classList) { bL.classList.toggle("sec", abaListaAtual !== "listas"); }
+  if (bN && bN.classList) { bN.classList.toggle("sec", abaListaAtual !== "nota"); }
+  if (abaListaAtual === "nota") renderNotaAvulsa();
+}
+function notaJaLancada(chave) {
+  chave = soDigitos(chave);
+  if (chave.length !== 44) return null;
+  return lancamentos().find(l => soDigitos(l.notaChave) === chave) || null;
+}
+// Monta o lancamento das Financas a partir da nota avulsa (testavel).
+function montarLancamentoNotaAvulsa(op) {
+  const valor = arred2(op.valor);
+  const forma = op.forma || "debito";
+  const base = { id: uid(), tipo: "saida", criadoEm: Date.now(), data: op.data || hoje(),
+    descricao: op.descricao || "Nota fiscal (NFC-e)", valor, categoria: op.categoria || "Mercado",
+    moeda: "BRL", notaChave: soDigitos(op.chave), obs: "NFC-e " + soDigitos(op.chave) +
+      (op.qtdItens ? " · " + op.qtdItens + " item(ns)" : "") };
+  if (forma === "credito") {
+    const cartao = op.cartao;
+    return { ...base, forma: "credito", cartaoId: cartao.id, contaId: cartao.contaId || "",
+      parcelas: 1, valorParcela: valor,
+      faturaInicio: op.fatura || faturaDaCompra(cartao, base.data),
+      dono: donoNormalizado(cartao.dono) };
+  }
+  const conta = op.conta;
+  return { ...base, forma, contaId: conta.id, cartaoId: "", parcelas: 1, valorParcela: 0,
+    faturaInicio: "", bolso: forma === "beneficio" ? (op.bolso || "refeicao") : "",
+    dono: donoNormalizado(conta.dono) };
+}
+function renderNotaAvulsa() {
+  const selCat = $("notaav-categoria"); if (!selCat) return;
+  const catAtual = selCat.value || "Mercado";
+  selCat.innerHTML = CATEGORIAS.saida.map(c => `<option>${esc(c)}</option>`).join("");
+  selCat.value = CATEGORIAS.saida.includes(catAtual) ? catAtual : "Mercado";
+  if ($("notaav-data") && !$("notaav-data").value) $("notaav-data").value = hoje();
+  ajustarFormaNotaAvulsa();
+  const hist = lancamentos().filter(l => l.notaChave)
+    .sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 10);
+  if ($("notaav-historico")) $("notaav-historico").innerHTML = hist.length
+    ? hist.map(l => `<div class="nota-linha"><div><span class="nome">${esc(l.descricao)}</span>
+        <small>${dataBR(l.data)} · ${esc(l.categoria || "")} · ${esc(FORMAS[l.forma] || l.forma || "")} · chave …${esc(String(l.notaChave).slice(-6))}</small></div>
+        <span class="diferenca">${dinheiro(l.valor, "BRL")}</span></div>`).join("")
+    : `<p class="vazio">Nenhuma nota lançada ainda.</p>`;
+}
+function ajustarFormaNotaAvulsa() {
+  const forma = $("notaav-forma") ? $("notaav-forma").value : "debito";
+  const vale = forma === "beneficio", credito = forma === "credito";
+  const contas = dados().contas.filter(c => vale ? contaVale(c)
+    : !contaVale(c) && moedasDaConta(c).includes("BRL"));
+  const selConta = $("notaav-conta");
+  if (selConta) {
+    const atual = selConta.value;
+    selConta.innerHTML = contas.length
+      ? contas.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("")
+      : `<option value="">${vale ? "Nenhum vale cadastrado" : "Nenhuma conta em real cadastrada"}</option>`;
+    if (contas.some(c => c.id === atual)) selConta.value = atual;
+  }
+  const selCartao = $("notaav-cartao");
+  if (selCartao) {
+    const atual = selCartao.value;
+    selCartao.innerHTML = dados().cartoes.length
+      ? dados().cartoes.map(k => `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("")
+      : `<option value="">Nenhum cartão cadastrado</option>`;
+    if (dados().cartoes.some(k => k.id === atual)) selCartao.value = atual;
+  }
+  if ($("notaav-conta-box")) $("notaav-conta-box").hidden = credito;
+  if ($("notaav-bolso-box")) $("notaav-bolso-box").hidden = !vale;
+  if ($("notaav-cartao-box")) $("notaav-cartao-box").hidden = !credito;
+  if ($("notaav-fatura-box")) $("notaav-fatura-box").hidden = !credito;
+  if (credito && $("notaav-fatura") && !$("notaav-fatura").value) {
+    const cartao = cartaoPorId(selCartao ? selCartao.value : "");
+    if (cartao) $("notaav-fatura").value = faturaDaCompra(cartao, $("notaav-data").value || hoje());
+  }
+}
+function statusNotaAvulsa(txt, classe) {
+  const st = $("notaav-status"); if (!st) return;
+  st.textContent = txt || "";
+  if (st.classList) { st.classList.remove("ok"); st.classList.remove("erro"); if (classe) st.classList.add(classe); }
+}
+function preencherTotalNotaAvulsa(itens) {
+  const total = totalItensLista(itens || parseItensNota($("notaav-itens") ? $("notaav-itens").value : ""));
+  if (total > 0 && $("notaav-valor")) $("notaav-valor").value = String(total).replace(".", ",");
+  return total;
+}
+function lancarNotaAvulsa() {
+  const chave = extrairChaveNFCe($("notaav-chave").value);
+  const itens = parseItensNota($("notaav-itens").value);
+  let valor = parseValorBR($("notaav-valor").value);
+  if (!(valor > 0)) valor = totalItensLista(itens);
+  if (!chave) { statusNotaAvulsa("Leia o QR Code ou cole a chave de 44 dígitos da nota.", "erro"); return null; }
+  if (!(valor > 0)) { statusNotaAvulsa("Informe o valor total da nota (ou cole os itens para somar).", "erro"); return null; }
+  const ja = notaJaLancada(chave);
+  if (ja) {
+    statusNotaAvulsa("Essa nota já foi lançada nas Finanças (" + dinheiro(ja.valor, "BRL") + " em " + dataBR(ja.data) + "). Não lancei de novo.", "erro");
+    return null;
+  }
+  if (!podeEditar()) { statusNotaAvulsa("Você pode ver a lista, mas não tem permissão para lançar nas Finanças.", "erro"); return null; }
+  const forma = $("notaav-forma").value;
+  const conta = contaPorId($("notaav-conta").value);
+  const cartao = cartaoPorId($("notaav-cartao").value);
+  if (forma === "credito" && !cartao) { statusNotaAvulsa("Cadastre um cartão ou escolha outra forma de abatimento.", "erro"); return null; }
+  if (forma !== "credito" && !conta) {
+    statusNotaAvulsa(forma === "beneficio" ? "Nenhum vale/Sodexo cadastrado nas Finanças." : "Nenhuma conta em real cadastrada nas Finanças.", "erro");
+    return null;
+  }
+  const lanc = montarLancamentoNotaAvulsa({ chave, valor, forma, conta, cartao,
+    bolso: $("notaav-bolso").value, fatura: $("notaav-fatura").value,
+    data: $("notaav-data").value || hoje(),
+    descricao: $("notaav-descricao").value.trim() || "Nota fiscal (NFC-e)",
+    categoria: $("notaav-categoria").value || "Mercado", qtdItens: itens.length });
+  if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+  dados().lancamentos.push(lanc);
+  listaComprasDados().notasAvulsas.unshift({ chave, valor, data: lanc.data,
+    descricao: lanc.descricao, itens, lancamentoId: lanc.id, lancadaEm: Date.now() });
+  window.fb.salvarDados();
+  if (podeEditarSecao("lista")) salvarListaCompras();
+  statusNotaAvulsa("Nota lançada nas Finanças: " + dinheiro(valor, "BRL") + " em " + lanc.categoria +
+    " (" + (FORMAS[forma] || forma) + ").", "ok");
+  renderNotaAvulsa(); aplicarPermissoes();
+  return lanc;
+}
+
 // Navegação entre módulos
 function abrirModulo(modulo) {
   if (modulo === "financas" && !temAcessoFinancas()) return;
@@ -2406,13 +2649,37 @@ if ($("lista-atual")) $("lista-atual").onchange = () => {
 };
 if ($("lista-criar")) $("lista-criar").onclick = () => {
   const nome = $("lista-nova-nome").value.trim() || "Lista de compras";
-  const nova = { id: uid(), nome, mercado: $("lista-mercado").value.trim(), criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
+  const nova = { id: uid(), nome, mercado: $("lista-mercado").value.trim(), planejamento: true, criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
   listasCompras().unshift(nova);
   listaAtualId = nova.id;
   $("lista-nova-nome").value = "";
   limparFormularioItem();
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+  if ($("planejamento-nome") && $("planejamento-nome").focus) $("planejamento-nome").focus();
 };
+// v100: inclusao simplificada do planejamento (so nome + quantidade opcional).
+function adicionarItemPlanejamento() {
+  const atual = listaAtual();
+  if (!ehListaPlanejamento(atual) || !podeEditarSecao("lista")) return null;
+  const nome = $("planejamento-nome").value.trim();
+  if (!nome) { alert("Digite o item, ex.: arroz, feijão, leite."); if ($("planejamento-nome").focus) $("planejamento-nome").focus(); return null; }
+  const qtd = parseValorBR($("planejamento-qtd").value) || 1;
+  if (!Array.isArray(atual.itens)) atual.itens = [];
+  // Mesmo item planejado de novo (ainda sem preco/codigo): soma na quantidade.
+  const igual = atual.itens.find(i => i.planejado && !(Number(i.preco) > 0) && !i.codigo
+    && normalizarNomeProduto(i.nome) === normalizarNomeProduto(nome));
+  let item;
+  if (igual) { igual.qtd = arred2((Number(igual.qtd) || 0) + qtd); item = igual; }
+  else { item = { id: uid(), nome, qtd, preco: 0, codigo: "", pego: false, planejado: true, criadoEm: Date.now() }; atual.itens.push(item); }
+  $("planejamento-nome").value = ""; $("planejamento-qtd").value = "";
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+  if ($("planejamento-nome").focus) $("planejamento-nome").focus();
+  return item;
+}
+if ($("planejamento-adicionar")) $("planejamento-adicionar").onclick = adicionarItemPlanejamento;
+["planejamento-nome", "planejamento-qtd"].forEach(id => {
+  if ($(id)) $(id).onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); adicionarItemPlanejamento(); };
+});
 if ($("lista-avulsa")) $("lista-avulsa").onclick = () => {
   const agora = new Date();
   const hora = String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0");
@@ -2459,7 +2726,16 @@ if ($("item-salvar")) $("item-salvar").onclick = () => {
     // Mesmo código e mesmo preço de novo (ex.: leu outro igual): soma na quantidade.
     const igual = codigo ? atual.itens.find(i => soDigitos(i.codigo) === codigo
       && Math.abs((Number(i.preco) || 0) - item.preco) < 0.004) : null;
-    if (igual) {
+    // No mercado, bipar/por preco num item que ja estava planejado (mesmo nome)
+    // completa aquele item e marca pego, sem duplicar a linha na lista.
+    const planejado = !igual && ehListaPlanejamento(atual)
+      ? atual.itens.find(i => i.planejado && !i.pego && !(Number(i.preco) > 0)
+          && normalizarNomeProduto(i.nome) === normalizarNomeProduto(nome)) : null;
+    if (planejado) {
+      planejado.nome = nome; planejado.preco = item.preco; planejado.codigo = codigo;
+      if (item.qtd !== 1) planejado.qtd = item.qtd; // qtd planejada vale se nao mexer
+      planejado.pego = true;
+    } else if (igual) {
       igual.qtd = arred2((Number(igual.qtd) || 0) + item.qtd);
       if (ehCompraAvulsa(atual)) igual.pego = true;
       if (igual.nome.startsWith("Produto ") && !nome.startsWith("Produto ")) igual.nome = nome;
@@ -2514,6 +2790,23 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
   const atual = listaAtual();
   if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
   atualizarStatusChave();
+};
+if ($("lista-aba-btn-listas")) $("lista-aba-btn-listas").onclick = () => mostrarAbaLista("listas");
+if ($("lista-aba-btn-nota")) $("lista-aba-btn-nota").onclick = () => mostrarAbaLista("nota");
+if ($("nota-sefaz")) $("nota-sefaz").onclick = () => sincronizarItensSefaz(
+  { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
+if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value);
+if ($("notaav-sefaz")) $("notaav-sefaz").onclick = () => sincronizarItensSefaz(
+  { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"),
+    aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value);
+if ($("notaav-forma")) $("notaav-forma").onchange = ajustarFormaNotaAvulsa;
+if ($("notaav-cartao")) $("notaav-cartao").onchange = () => { if ($("notaav-fatura")) $("notaav-fatura").value = ""; ajustarFormaNotaAvulsa(); };
+if ($("notaav-itens")) $("notaav-itens").onchange = () => preencherTotalNotaAvulsa();
+if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
+if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
+  ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor"].forEach(id => { if ($(id)) $(id).value = ""; });
+  statusNotaAvulsa("");
 };
 // Identificação automática do produto pelo código (EAN).
 // O código de barras só carrega o número; nome/peso vêm de base pública gratuita
@@ -2659,14 +2952,20 @@ async function ajustarZoomCamera(stream) {
     if (Object.keys(avancado).length) await track.applyConstraints({ advanced: [avancado] });
   } catch (e) { /* zoom/foco são melhoria, nunca travam a leitura */ }
 }
-function aplicarLeituraNotaQR(texto) {
+function aplicarLeituraNotaQR(texto, destino) {
   const bruto = String(texto || "").trim();
   const chave = extrairChaveNFCe(bruto);
   if (!chave) return false; // QR/codigo sem chave da NFC-e: continua tentando
-  // Guarda o conteudo lido (URL do QR) e o status mostra a chave extraida.
-  if ($("nota-chave")) $("nota-chave").value = bruto;
-  atualizarStatusChave();
-  if ($("nota-itens") && $("nota-itens").focus) $("nota-itens").focus();
+  // Guarda o conteudo lido (URL do QR) e ja tenta buscar os itens na SEFAZ.
+  if (destino === "avulsa") {
+    if ($("notaav-chave")) $("notaav-chave").value = bruto;
+    sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
+      status: $("notaav-status"), aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+  } else {
+    if ($("nota-chave")) $("nota-chave").value = bruto;
+    atualizarStatusChave();
+    sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
+  }
   return true;
 }
 async function abrirCameraLeitura(opcoes) {
@@ -2730,17 +3029,18 @@ function abrirCameraCodigo() {
     }
   });
 }
-function abrirCameraNotaQR() {
+function abrirCameraNotaQR(destino) {
   return abrirCameraLeitura({
     titulo: "Ler QR Code da nota",
     instrucao: "Enquadre o QR Code da nota dentro dos cantos, com a linha vermelha sobre ele.",
     semSuporte: "Este navegador não lê QR Code pela câmera. Cole a chave da nota no campo ao lado.",
     formatos: ["qr_code"],
-    aoLer: bruto => aplicarLeituraNotaQR(bruto)
+    aoLer: bruto => aplicarLeituraNotaQR(bruto, destino)
   });
 }
 if ($("item-camera")) $("item-camera").onclick = abrirCameraCodigo;
-if ($("nota-qr")) $("nota-qr").onclick = abrirCameraNotaQR;
+if ($("nota-qr")) $("nota-qr").onclick = () => abrirCameraNotaQR("lista");
+if ($("notaav-qr")) $("notaav-qr").onclick = () => abrirCameraNotaQR("avulsa");
 if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
 
@@ -3109,7 +3409,7 @@ $("exportar").onclick = () => {
     exportadoEm: new Date().toISOString(),
     contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
     transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {},
-    painel: dados().painel || {}, casa: dados().casa || [], integracaoViagem: configIntegracaoViagem(), listasCompras: listaComprasDados().listas, produtosAprendidos: listaComprasDados().produtosAprendidos
+    painel: dados().painel || {}, casa: dados().casa || [], integracaoViagem: configIntegracaoViagem(), listasCompras: listaComprasDados().listas, produtosAprendidos: listaComprasDados().produtosAprendidos, notasAvulsas: listaComprasDados().notasAvulsas
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -3121,7 +3421,7 @@ $("exportar").onclick = () => {
 // ---- Estado geral ----
 function redesenhar() {
   preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes();
-  listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras(); renderIntegracaoViagem();
+  listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras(); if (abaListaAtual === "nota") renderNotaAvulsa(); renderIntegracaoViagem();
   aplicarPermissoes(); // por último: trata aba ativa e botões dinâmicos das listas
 }
 document.addEventListener("fb-estado", () => {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=98">
+<link rel="stylesheet" href="style.css?v=100">
 </head>
 <body>
 <header class="topo">
@@ -223,6 +223,11 @@
 
     <section id="modulo-lista" hidden>
       <p><button class="btn sec" id="voltar-inicio-lista" type="button">← Início</button></p>
+      <div class="abas-lista" role="tablist">
+        <button class="btn" id="lista-aba-btn-listas" type="button">Listas</button>
+        <button class="btn sec" id="lista-aba-btn-nota" type="button">🧾 Lançar nota</button>
+      </div>
+      <div id="lista-aba-listas">
       <div class="card">
         <div class="linha-titulo">
           <h2>🛒 Lista de compras</h2>
@@ -235,6 +240,15 @@
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn" id="lista-avulsa" type="button">🛒 Compra avulsa</button><button class="btn sec" id="lista-criar" type="button">+ Nova lista</button><button class="btn perigo" id="lista-excluir" type="button">Excluir lista</button></span></div>
         </div>
         <div class="cards lista-totais" id="lista-totais"></div>
+        <div id="planejamento-lista" hidden>
+          <h3>Planejar itens</h3>
+          <p class="vazio">Só o nome do que você quer comprar — arroz, feijão, leite… Quantidade é opcional; código de barras e preço você põe no mercado, nas opções abaixo. Enter adiciona e já foca no próximo item.</p>
+          <div class="grade-planejamento">
+            <label class="campo-lista planejamento-nome"><span>Item</span><input id="planejamento-nome" placeholder="Ex.: Arroz, feijão, leite"></label>
+            <label class="campo-lista"><span>Quantidade (opcional)</span><input id="planejamento-qtd" type="text" inputmode="decimal" placeholder="1"></label>
+            <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn" id="planejamento-adicionar" type="button">Adicionar à lista</button></span></div>
+          </div>
+        </div>
         <h3 id="lista-item-titulo">Adicionar item</h3>
         <div class="grade-item">
           <label class="campo-lista item-nome"><span>Nome do produto</span><input id="item-nome" placeholder="Ex.: Arroz 5kg"></label>
@@ -250,15 +264,48 @@
 
       <div class="card">
         <h2>Conferir com a nota (NFC-e)</h2>
-        <p class="vazio">Leia o QR Code da nota pela câmera ou cole a chave. Depois cole os itens da nota, um por linha: <strong>nome; quantidade; preço unitário; código de barras</strong> (código opcional).</p>
+        <p class="vazio">Leia o QR Code da nota: o site tenta buscar os itens na SEFAZ automaticamente. Se a SEFAZ barrar a leitura automática (captcha/bloqueio do navegador), abra a nota oficial, copie os itens e cole abaixo: <strong>nome; quantidade; preço unitário; código de barras</strong> (código opcional).</p>
         <div class="grade-nota-chave">
           <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Chave de 44 dígitos ou link do QR Code"></label>
-          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button></span></div>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="nota-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="nota-abrir-oficial" type="button">Abrir nota oficial</button></span></div>
         </div>
         <p class="vazio" id="nota-chave-status"></p>
         <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="nota-itens" rows="7" placeholder="Arroz 5kg; 1; 24,99; 7891234567890&#10;Leite 1L; 6; 4,79"></textarea></label>
         <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
         <div id="nota-resultado"></div>
+      </div>
+      </div>
+      <div id="lista-aba-nota" hidden>
+      <div class="card">
+        <div class="linha-titulo"><h2>🧾 Lançar nota avulsa</h2></div>
+        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira o valor e escolha de onde sai: o lançamento entra nas Finanças e a mesma nota não entra duas vezes.</p>
+        <div class="grade-nota-chave">
+          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos ou link do QR Code"></label>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">Abrir nota oficial</button></span></div>
+        </div>
+        <p class="vazio codigo-status" id="notaav-status" aria-live="polite"></p>
+        <label class="campo-lista campo-cheio"><span>Itens da nota (preenchem sozinhos quando a SEFAZ libera; senão cole da nota oficial)</span><textarea id="notaav-itens" rows="6" placeholder="Arroz 5kg; 1; 24,99; 7891234567890"></textarea></label>
+        <div class="grade-lista-topo">
+          <label class="campo-lista"><span>Descrição / loja</span><input id="notaav-descricao" placeholder="Ex.: Mercado da esquina"></label>
+          <label class="campo-lista"><span>Valor total da nota (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Data da compra</span><input id="notaav-data" type="date"></label>
+          <label class="campo-lista"><span>Categoria nas Finanças</span><select id="notaav-categoria"></select></label>
+          <label class="campo-lista"><span>De onde sai o abatimento</span><select id="notaav-forma">
+            <option value="debito">Débito</option><option value="pix">Pix</option>
+            <option value="beneficio">Sodexo / vale</option><option value="credito">Crédito</option>
+            <option value="dinheiro">Dinheiro</option><option value="outro">Outro</option>
+          </select></label>
+          <label class="campo-lista" id="notaav-conta-box"><span>Conta</span><select id="notaav-conta"></select></label>
+          <label class="campo-lista" id="notaav-bolso-box" hidden><span>Bolso do vale</span><select id="notaav-bolso">
+            <option value="refeicao">Refeição</option><option value="alimentacao">Alimentação</option>
+          </select></label>
+          <label class="campo-lista" id="notaav-cartao-box" hidden><span>Cartão de crédito</span><select id="notaav-cartao"></select></label>
+          <label class="campo-lista" id="notaav-fatura-box" hidden><span>Fatura (mês)</span><input id="notaav-fatura" type="month"></label>
+        </div>
+        <div class="acoes"><button class="btn" id="notaav-lancar" type="button">Lançar nota nas Finanças</button><button class="btn sec" id="notaav-limpar" type="button">Limpar</button></div>
+        <h3>Notas já lançadas</h3>
+        <div id="notaav-historico"></div>
+      </div>
       </div>
       <div id="lista-total-fixo" class="lista-total-fixo" aria-live="polite">
         <span class="total-fixo-rotulo" id="lista-total-fixo-rotulo">Total da compra</span>
@@ -269,7 +316,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 98 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 100 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -632,7 +679,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=98"></script>
-<script type="module" src="firebase.js?v=98"></script>
+<script src="app.js?v=100"></script>
+<script type="module" src="firebase.js?v=100"></script>
 </body>
 </html>
