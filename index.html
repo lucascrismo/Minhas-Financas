@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=94">
+<link rel="stylesheet" href="style.css?v=95">
 </head>
 <body>
 <header class="topo">
@@ -203,6 +203,21 @@
         <button class="btn" id="convidar">Convidar</button></div>
         <div id="lista-membros"></div>
       </div>
+      <div class="card" id="card-integracao-viagem">
+        <h2>✈️ Integração com o site de viagem</h2>
+        <p class="vazio">Automática: gasto <strong>pago</strong> e despesa lançada na viagem entram aqui na categoria <strong>Viagem</strong>, sem duplicar; conversão de dólar feita num site aparece no outro. Item pendente ou só reservado não entra. Na primeira ativação, o que já estava pago/comprado na viagem <strong>não</strong> é importado (já deve estar lançado aqui à mão) — só o que vier depois.</p>
+        <p class="vazio" id="viagem-status" aria-live="polite">Verificando conexão com o site de viagem…</p>
+        <div class="grade-viagem">
+          <label class="campo-lista"><span>Viagem</span><select id="viagem-select"></select></label>
+          <label class="campo-lista"><span>Conta dos itens pagos em reais</span><select id="viagem-conta-padrao"></select></label>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="viagem-conectar" type="button">Conectar site de viagem</button><button class="btn sec" id="viagem-sincronizar" type="button">Sincronizar agora</button></span></div>
+        </div>
+        <div id="viagem-mapa"></div>
+        <label class="chk-viagem"><input type="checkbox" id="viagem-ativo"> Integração ativa (sincroniza sozinha ao abrir)</label>
+        <label class="chk-viagem"><input type="checkbox" id="viagem-importar-existentes"> Importar também o que já estava pago/comprado na viagem (cuidado: pode duplicar o que já foi lançado à mão aqui)</label>
+        <div class="acoes"><button class="btn" id="viagem-salvar" type="button">Salvar configuração da integração</button></div>
+        <p class="vazio" id="viagem-resumo" aria-live="polite"></p>
+      </div>
     </section>
     </div>
 
@@ -254,7 +269,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 94 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 95 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -617,7 +632,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=94"></script>
-<script type="module" src="firebase.js?v=94"></script>
+<script src="app.js?v=95"></script>
+<script type="module" src="firebase.js?v=95"></script>
 </body>
 </html>

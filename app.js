@@ -1551,6 +1551,9 @@ $("dl-excluir").onclick = () => {
     if (comp && comp.tipo === "divida") comp.totalDevido = (Number(comp.totalDevido) || 0) + (Number(l.valor) || 0);
   }
   dados().lancamentos = lancamentos().filter(x => x.id !== l.id && !(l.tipo === "pix_credito" && x.pixId === l.id));
+  if (l.tipo === "cambio" && l.viagemConversaoId && window.fb && typeof window.fb.removerConversaoViagem === "function"
+      && configIntegracaoViagem().viagemId)
+    window.fb.removerConversaoViagem(configIntegracaoViagem().viagemId, l.viagemConversaoId).catch(() => {});
   window.fb.salvarDados();
   $("dlg-lancamento").close();
   redesenhar();
@@ -2729,13 +2732,303 @@ if ($("nota-qr")) $("nota-qr").onclick = abrirCameraNotaQR;
 if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
 
+
+// ---- Integração com o site de viagem (v95) ----
+// O site de viagem vive em outro projeto Firebase (ver firebase.js): aqui a
+// gente lê gastos pagos, despesas e conversões de lá e reconcilia com os
+// lançamentos daqui pelo ID de origem (origemViagemId), sem duplicar.
+// Na primeira ativação, o que já estava pago/comprado vira "baseline" e NÃO
+// é importado (já deve estar lançado à mão aqui); só o que vier depois entra,
+// a menos que a pessoa marque importar os existentes na aba Dados.
+function configIntegracaoViagem() {
+  const d = dados();
+  if (!d.integracaoViagem || typeof d.integracaoViagem !== "object") d.integracaoViagem = {};
+  const c = d.integracaoViagem;
+  if (typeof c.ativo !== "boolean") c.ativo = false;
+  if (typeof c.viagemId !== "string") c.viagemId = "";
+  if (!c.mapaCarteiras || typeof c.mapaCarteiras !== "object") c.mapaCarteiras = {};
+  if (typeof c.contaPadraoId !== "string") c.contaPadraoId = "";
+  if (typeof c.importarExistentes !== "boolean") c.importarExistentes = false;
+  if (!Array.isArray(c.baselineIds)) c.baselineIds = [];
+  if (!Array.isArray(c.baselineFinancasIds)) c.baselineFinancasIds = [];
+  return c;
+}
+const arredViagem = v => Math.round((Number(v) || 0) * 100) / 100;
+function totalItemViagem(i) {
+  return (i.totalFixo != null && i.totalFixo !== "") ? Number(i.totalFixo) || 0
+    : (Number(i.qtd) || 0) * (Number(i.valor) || 0) * (Number(i.pax) || 1);
+}
+// Monta o que DEVERIA existir aqui a partir dos dados da viagem.
+// viagem: { id, nome, categorias, carteiras, conversoes, despesas, semAcesso }
+function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
+  const desejados = new Map();
+  const semAcesso = new Set(viagem.semAcesso || []);
+  const contaDe = id => (opcoes.contas || []).find(c => c.id === id);
+  const donoDaConta = id => { const c = contaDe(id); return c ? donoNormalizado(c.dono) : opcoes.dono; };
+  if (!semAcesso.has("gastos")) {
+    (viagem.categorias || []).forEach(cat => (cat.itens || []).forEach(i => {
+      if (!i.pago || i.secreto) return; // pendente/reservado/secreto não entra
+      const valor = arredViagem(totalItemViagem(i));
+      if (!(valor > 0) || !cfg.contaPadraoId) return;
+      const origem = `viagem:${viagem.id}:gasto:${i.id}`;
+      desejados.set(origem, {
+        origemViagemId: origem, tipo: "saida", forma: "outro", moeda: "BRL",
+        descricao: String(i.nome || "Gasto da viagem"), valor, categoria: "Viagem",
+        contaId: cfg.contaPadraoId, dono: donoDaConta(cfg.contaPadraoId),
+        obs: "Importado do site de viagem", data: null // sem data lá: mantém a daqui
+      });
+    }));
+  }
+  if (!semAcesso.has("despesas")) {
+    (viagem.despesas || []).forEach(d => {
+      const usd = arredViagem(d.usd);
+      const contaId = cfg.mapaCarteiras[d.carteira] || cfg.contaPadraoId;
+      if (!(usd > 0) || !contaId) return;
+      const origem = `viagem:${viagem.id}:despesa:${d.id}`;
+      desejados.set(origem, {
+        origemViagemId: origem, tipo: "saida", forma: "outro", moeda: "USD",
+        descricao: String(d.desc || d.cat || "Despesa na viagem"), valor: usd, categoria: "Viagem",
+        contaId, dono: donoDaConta(contaId), data: d.data || opcoes.hoje,
+        obs: `Site de viagem: ${dinheiro(d.valor, d.moeda || "USD")}` +
+          (Number(d.taxaUsd) ? ` · cotação p/ US$ ${d.taxaUsd}` : "") +
+          (Number(d.brl) ? ` · ≈ ${dinheiro(d.brl, "BRL")}` : "")
+      });
+    });
+  }
+  if (!semAcesso.has("cambio")) {
+    (viagem.conversoes || []).forEach(v => {
+      if (v.base || v.origemFinancas || String(v.id || "").startsWith("fin-")) return;
+      const usd = Number(v.usd) || 0, cotacao = Number(v.cotacao) || 0;
+      const contaId = cfg.mapaCarteiras[v.carteira] || cfg.contaPadraoId;
+      if (!(usd > 0 && cotacao > 0) || !contaId) return;
+      const origem = `viagem:${viagem.id}:conversao:${v.id}`;
+      desejados.set(origem, {
+        origemViagemId: origem, tipo: "cambio", data: v.data || opcoes.hoje,
+        descricao: "Conversão BRL → USD (site de viagem)", valor: usd,
+        moedaDestino: "USD", moedaOrigem: "BRL",
+        valorOrigem: arredViagem(usd * cotacao), cambio: cotacao, taxaPct: 0, taxaValor: 0,
+        contaId, categoria: "Câmbio", dono: donoDaConta(contaId),
+        pagoCartaoId: v.caixa ? "" : "viagem-fora-do-caixa",
+        obs: "Importado do site de viagem"
+      });
+    });
+  }
+  return desejados;
+}
+// Reconcilia: cria o novo, atualiza o editado lá, remove SÓ o lançamento
+// sincronizado que sumiu/desmarcou pago lá. Nada manual é tocado.
+function sincronizarDadosViagem(viagem, cfg, opcoes) {
+  const lista = opcoes.lancamentos;
+  const desejados = lancamentosDesejadosViagem(viagem, cfg, opcoes);
+  const resumo = { novos: 0, atualizados: 0, removidos: 0, baseline: 0, mudou: false };
+  // Baseline por seção: se uma seção está sem acesso agora, a baseline dela
+  // só é definida quando o acesso vier — senão, ao liberar, importaria tudo
+  // que já estava pago lá e duplicaria o lançado à mão aqui.
+  if (!Array.isArray(cfg.baselineTiposDefinidos))
+    cfg.baselineTiposDefinidos = cfg.baselineDefinida ? ["gastos", "despesas", "cambio"] : [];
+  const semAcessoBaseline = new Set(viagem.semAcesso || []);
+  ["gastos", "despesas", "cambio"].forEach(tipo => {
+    if (cfg.baselineTiposDefinidos.includes(tipo) || semAcessoBaseline.has(tipo)) return;
+    cfg.baselineTiposDefinidos.push(tipo);
+    if (tipo === "cambio")
+      cfg.baselineFinancasIds = lista.filter(l => l.tipo === "cambio").map(l => l.id);
+    if (!cfg.importarExistentes) {
+      const seg = tipo === "gastos" ? ":gasto:" : tipo === "despesas" ? ":despesa:" : ":conversao:";
+      [...desejados.keys()].filter(o => o.includes(seg)).forEach(o => {
+        if (!cfg.baselineIds.includes(o)) cfg.baselineIds.push(o);
+      });
+    }
+    resumo.mudou = true;
+  });
+  cfg.baselineDefinida = cfg.baselineTiposDefinidos.length >= 3;
+  const baseline = new Set(cfg.baselineIds);
+  const existentes = new Map(lista.filter(l => l.origemViagemId).map(l => [l.origemViagemId, l]));
+  desejados.forEach((novo, origem) => {
+    if (baseline.has(origem) && !existentes.has(origem)) { resumo.baseline++; return; }
+    const atual = existentes.get(origem);
+    if (!atual) {
+      lista.push({ id: "sync-" + origem.replace(/[^a-zA-Z0-9]+/g, "-"),
+        criadoEm: opcoes.agora || Date.now(), ...novo, data: novo.data || opcoes.hoje });
+      resumo.novos++; resumo.mudou = true;
+      return;
+    }
+    const campos = { ...novo, data: novo.data || atual.data || opcoes.hoje };
+    const igual = Object.keys(campos).every(k => JSON.stringify(atual[k] ?? "") === JSON.stringify(campos[k] ?? ""));
+    if (!igual) { Object.assign(atual, campos); resumo.atualizados++; resumo.mudou = true; }
+  });
+  const semAcesso = new Set(viagem.semAcesso || []);
+  const tipoAcesso = origem => origem.includes(":gasto:") ? "gastos" : origem.includes(":despesa:") ? "despesas" : "cambio";
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const l = lista[i];
+    if (!l.origemViagemId || !l.origemViagemId.startsWith(`viagem:${viagem.id}:`)) continue;
+    if (desejados.has(l.origemViagemId)) continue;
+    if (semAcesso.has(tipoAcesso(l.origemViagemId))) continue; // sem acesso lá: não apaga aqui
+    lista.splice(i, 1); resumo.removidos++; resumo.mudou = true;
+  }
+  return resumo;
+}
+// Conversão feita AQUI (conta mapeada, em dólar) que ainda não foi pra viagem.
+function conversoesParaViagem(lista, cfg, viagem) {
+  const carteiraDaConta = contaId => Object.keys(cfg.mapaCarteiras).find(w => cfg.mapaCarteiras[w] === contaId);
+  const jaLa = new Set((viagem.conversoes || []).flatMap(v => [v.id, v.origemFinancas].filter(Boolean)));
+  return lista.filter(l => l.tipo === "cambio" && !l.origemViagemId
+      && (l.moedaDestino || "USD") === "USD" && Number(l.valor) > 0
+      && carteiraDaConta(l.contaId)
+      && !(cfg.baselineFinancasIds || []).includes(l.id)
+      && !jaLa.has(l.id) && !jaLa.has("fin-" + l.id))
+    .map(l => ({ lancamento: l, conversao: {
+      id: "fin-" + l.id, data: l.data || hoje(), usd: Number(l.valor),
+      cotacao: Number(l.valorOrigem) > 0 ? Number(l.valorOrigem) / Number(l.valor) : Number(l.cambio) || 0,
+      caixa: !l.pagoCartaoId, carteira: carteiraDaConta(l.contaId), base: false,
+      origemFinancas: l.id
+    } })).filter(x => x.conversao.cotacao > 0);
+}
+
+let viagemSincronizando = false;
+let viagemSyncPendente = false;
+let viagemSyncInicialFeita = false;
+function statusViagem(txt) { const el = $("viagem-status"); if (el) el.textContent = txt; }
+async function sincronizarViagemAutomatico(manual) {
+  const cfg = configIntegracaoViagem();
+  if (!cfg.viagemId || (!cfg.ativo && !manual)) return;
+  if (!podeEditar() || !window.fb || typeof window.fb.lerViagem !== "function") return;
+  if (!window.fb.viagem || window.fb.viagem.estado !== "conectado") {
+    if (manual) statusViagem("Conecte o site de viagem primeiro (botão acima, mesma conta Google).");
+    return;
+  }
+  if (viagemSincronizando) { viagemSyncPendente = true; return; }
+  viagemSincronizando = true;
+  try {
+    statusViagem("Sincronizando com o site de viagem…");
+    const viagem = await window.fb.lerViagem(cfg.viagemId);
+    if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+    const resumo = sincronizarDadosViagem(viagem, cfg,
+      { lancamentos: dados().lancamentos, contas: dados().contas, hoje: hoje(), dono: meuEmail() });
+    if (resumo.mudou) window.fb.salvarDados(); // grava antes de enviar: erro no envio não perde a importação
+    let enviadas = 0, erroEnvio = "";
+    if (typeof window.fb.gravarConversaoViagem === "function") {
+      for (const item of conversoesParaViagem(dados().lancamentos, cfg, viagem)) {
+        try {
+          await window.fb.gravarConversaoViagem(cfg.viagemId, item.conversao);
+          item.lancamento.viagemConversaoId = item.conversao.id;
+          enviadas++; resumo.mudou = true;
+        } catch (e) { erroEnvio = (e && (e.code || e.message)) || String(e); }
+      }
+    }
+    cfg.ultimaSync = hoje();
+    cfg.ultimoResumo = `Última sincronização ${dataBR(cfg.ultimaSync)}: ${resumo.novos} novo(s), ` +
+      `${resumo.atualizados} atualizado(s), ${resumo.removidos} removido(s)` +
+      (enviadas ? `, ${enviadas} conversão(ões) enviada(s) pra viagem` : "") +
+      (resumo.baseline ? ` · ${resumo.baseline} já existente(s) na viagem não importado(s) (baseline)` : "") +
+      (erroEnvio ? ` · conversão não enviada pra viagem (${erroEnvio})` : "") + ".";
+    if (resumo.mudou) window.fb.salvarDados();
+    statusViagem("Conectado ao site de viagem ✓");
+    const elResumo = $("viagem-resumo"); if (elResumo) elResumo.textContent = cfg.ultimoResumo;
+    if (resumo.mudou) redesenhar();
+  } catch (e) {
+    const codigo = (e && (e.code || e.message)) || e;
+    statusViagem("Não consegui sincronizar com a viagem (" + codigo + ")." +
+      (String(codigo).includes("permission") ? " Confira se você entrou com a mesma conta Google do site de viagem." : ""));
+  } finally {
+    viagemSincronizando = false;
+    if (viagemSyncPendente) { viagemSyncPendente = false; sincronizarViagemAutomatico(manual); }
+  }
+}
+function tentarSyncViagemInicial() {
+  const cfg = configIntegracaoViagem();
+  if (viagemSyncInicialFeita || !cfg.ativo || !cfg.viagemId) return;
+  if (!window.fb.viagem || window.fb.viagem.estado !== "conectado") return;
+  viagemSyncInicialFeita = true;
+  sincronizarViagemAutomatico(false);
+}
+document.addEventListener("fb-viagem", () => { renderIntegracaoViagem(); tentarSyncViagemInicial(); });
+document.addEventListener("fb-viagem-mudou", () => { if (configIntegracaoViagem().ativo) sincronizarViagemAutomatico(false); });
+
+let viagemRenderAssinatura = "";
+function contaSugeridaViagem(carteira) {
+  const cfg = configIntegracaoViagem();
+  if (cfg.mapaCarteiras[carteira.id] && contaPorId(cfg.mapaCarteiras[carteira.id])) return cfg.mapaCarteiras[carteira.id];
+  const comUsd = dados().contas.find(c => moedasDaConta(c).includes("USD"));
+  return comUsd ? comUsd.id : (dados().contas[0] || {}).id || "";
+}
+function renderIntegracaoViagem() {
+  const card = $("card-integracao-viagem"); if (!card) return;
+  const cfg = configIntegracaoViagem();
+  const fbv = (window.fb && window.fb.viagem) || { estado: "desconectado", viagens: [] };
+  const viagens = fbv.viagens || [];
+  const assinatura = JSON.stringify([fbv.estado, viagens.map(v => [v.id, (v.carteiras || []).map(w => w.id + w.nome)]),
+    dados().contas.map(c => c.id + c.nome), cfg.viagemId, cfg.contaPadraoId, cfg.mapaCarteiras, cfg.ativo, cfg.importarExistentes]);
+  const podeMexer = podeEditarSecao("dados");
+  if ($("viagem-conectar")) $("viagem-conectar").disabled = !podeMexer || fbv.estado === "conectado";
+  if ($("viagem-sincronizar")) $("viagem-sincronizar").disabled = !podeMexer || fbv.estado !== "conectado";
+  if ($("viagem-salvar")) $("viagem-salvar").disabled = !podeMexer;
+  statusViagem(fbv.estado === "conectado"
+    ? `Conectado ao site de viagem ✓ (${(fbv.usuario && fbv.usuario.email) || ""})`
+    : fbv.estado === "erro" ? "Erro ao conectar na viagem: " + (fbv.erro || "")
+    : "Ainda não conectado: toque em “Conectar site de viagem” e escolha a mesma conta Google.");
+  if ($("viagem-resumo") && cfg.ultimoResumo) $("viagem-resumo").textContent = cfg.ultimoResumo;
+  if (assinatura === viagemRenderAssinatura) return; // não apaga o que a pessoa está mexendo
+  viagemRenderAssinatura = assinatura;
+  const selViagem = $("viagem-select");
+  selViagem.innerHTML = viagens.length
+    ? viagens.map(v => `<option value="${esc(v.id)}">${esc(v.nome || "Viagem")}</option>`).join("")
+    : `<option value="">Conecte para listar suas viagens</option>`;
+  selViagem.value = viagens.some(v => v.id === cfg.viagemId) ? cfg.viagemId : (viagens[0] || {}).id || "";
+  const contasBrl = dados().contas.filter(c => !contaVale(c) && moedasDaConta(c).includes("BRL"));
+  const selPadrao = $("viagem-conta-padrao");
+  selPadrao.innerHTML = contasBrl.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("");
+  selPadrao.value = contasBrl.some(c => c.id === cfg.contaPadraoId) ? cfg.contaPadraoId
+    : ((contasBrl.find(c => !contaReservada(c)) || contasBrl[0] || {}).id || "");
+  const viagemSel = viagens.find(v => v.id === selViagem.value);
+  const carteiras = (viagemSel && viagemSel.carteiras) || [];
+  $("viagem-mapa").innerHTML = carteiras.length
+    ? `<div class="grade-viagem">` + carteiras.map(w =>
+        `<label class="campo-lista"><span>Carteira “${esc(w.nome)}” da viagem cai em</span>` +
+        `<select data-viagem-carteira="${esc(w.id)}">` +
+        dados().contas.filter(c => !contaVale(c)).map(c =>
+          `<option value="${esc(c.id)}"${c.id === contaSugeridaViagem(w) ? " selected" : ""}>${esc(c.nome)} (${esc(moedasDaConta(c).join("/"))})</option>`).join("") +
+        `</select></label>`).join("") + `</div>`
+    : (fbv.estado === "conectado" ? `<p class="vazio">Nenhuma carteira em dólar encontrada nessa viagem.</p>` : "");
+  $("viagem-ativo").checked = !!cfg.ativo;
+  $("viagem-importar-existentes").checked = !!cfg.importarExistentes;
+  selViagem.onchange = () => { viagemRenderAssinatura = ""; cfg.viagemId = selViagem.value; renderIntegracaoViagem(); };
+  $("viagem-conectar").onclick = async () => {
+    try { await window.fb.conectarViagem(); }
+    catch (e) { statusViagem("Não consegui conectar (" + ((e && (e.code || e.message)) || e) + ")."); }
+  };
+  $("viagem-salvar").onclick = () => { if (salvarConfigViagemUI()) sincronizarViagemAutomatico(true); };
+  $("viagem-sincronizar").onclick = () => { if (salvarConfigViagemUI()) sincronizarViagemAutomatico(true); };
+  if (fbv.estado === "conectado" && cfg.viagemId && typeof window.fb.observarViagem === "function")
+    window.fb.observarViagem(cfg.viagemId);
+}
+function salvarConfigViagemUI() {
+  const cfg = configIntegracaoViagem();
+  const viagemId = $("viagem-select").value || cfg.viagemId;
+  if (!viagemId) { statusViagem("Conecte e escolha a viagem primeiro."); return null; }
+  const importar = !!$("viagem-importar-existentes").checked;
+  if (importar && !cfg.importarExistentes) { // ligou agora: refaz a baseline importando tudo
+    cfg.baselineDefinida = false; cfg.baselineTiposDefinidos = []; cfg.baselineIds = []; cfg.baselineFinancasIds = [];
+  }
+  cfg.viagemId = viagemId;
+  cfg.contaPadraoId = $("viagem-conta-padrao").value || cfg.contaPadraoId;
+  document.querySelectorAll("[data-viagem-carteira]").forEach(sel => {
+    cfg.mapaCarteiras[sel.dataset.viagemCarteira] = sel.value;
+  });
+  cfg.ativo = !!$("viagem-ativo").checked;
+  cfg.importarExistentes = importar;
+  window.fb.salvarDados();
+  viagemRenderAssinatura = "";
+  renderIntegracaoViagem();
+  return cfg;
+}
+
 // ---- Backup ----
 $("exportar").onclick = () => {
   const blob = new Blob([JSON.stringify({
     exportadoEm: new Date().toISOString(),
     contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
     transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {},
-    painel: dados().painel || {}, casa: dados().casa || [], listasCompras: listaComprasDados().listas, produtosAprendidos: listaComprasDados().produtosAprendidos
+    painel: dados().painel || {}, casa: dados().casa || [], integracaoViagem: configIntegracaoViagem(), listasCompras: listaComprasDados().listas, produtosAprendidos: listaComprasDados().produtosAprendidos
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2747,7 +3040,7 @@ $("exportar").onclick = () => {
 // ---- Estado geral ----
 function redesenhar() {
   preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes();
-  listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras();
+  listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras(); renderIntegracaoViagem();
   aplicarPermissoes(); // por último: trata aba ativa e botões dinâmicos das listas
 }
 document.addEventListener("fb-estado", () => {
@@ -2759,7 +3052,7 @@ document.addEventListener("fb-estado", () => {
   if (e === "erro") $("carregando").hidden = false;
   $("sem-login").hidden = e !== "sem-login";
   $("app").hidden = e !== "ok";
-  if (e === "ok") redesenhar();
+  if (e === "ok") { redesenhar(); tentarSyncViagemInicial(); }
 });
 
 // ---- Conversao de moeda (ex.: real -> dolar na Nomad) ----
@@ -2827,6 +3120,7 @@ $("dcb-salvar").onclick = () => {
   window.fb.salvarDados();
   $("dlg-cambio").close();
   redesenhar();
+  if (configIntegracaoViagem().ativo) sincronizarViagemAutomatico(false);
 };
 
 $("dpr-fechar").onclick = () => $("dlg-previsto").close();

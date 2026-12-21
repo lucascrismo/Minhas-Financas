@@ -236,3 +236,9 @@ body.organizando .resumo.clicavel{cursor:grab}
 .total-fixo-detalhe{color:#cfe5da;font-size:.9rem;overflow-wrap:break-word}
 .total-fixo-valor{margin-left:auto;font-size:1.45rem;font-weight:800;white-space:nowrap}
 @media (max-width:520px){.lista-total-fixo{padding:10px 12px}.total-fixo-valor{font-size:1.25rem}.total-fixo-detalhe{flex-basis:100%;order:3}}
+/* v95: integracao com o site de viagem (aba Dados) */
+.grade-viagem{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:end;margin:12px 0}
+.grade-viagem .acoes-lista .btn{flex:1 1 auto}
+.chk-viagem{display:flex;gap:9px;align-items:flex-start;margin:12px 0;color:var(--suave);overflow-wrap:break-word}
+.chk-viagem input{width:20px;height:20px;flex:0 0 auto;margin-top:1px}
+@media (max-width:520px){.grade-viagem{grid-template-columns:1fr}}

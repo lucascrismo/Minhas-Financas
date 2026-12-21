@@ -29,11 +29,13 @@ const db = initializeFirestore(app, {
 const SECOES_FINANCAS = ["painel", "contas", "lancamentos", "cartoes", "compromissos", "transporte", "casa", "dados"];
 window.fb = {
   usuario: null, estado: "iniciando", erro: "",
-  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [] },
+  espaco: null, dados: { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], integracaoViagem: {} },
   // Lista de compras mora em documento separado (dados/lista).
-  listaDados: { listas: [] },
+  listaDados: { listas: [], produtosAprendidos: {} },
   podeEditar: false, podeEditarLista: false, permissoes: {},
-  entrar: entrarGoogle, sair, salvarDados, salvarLista
+  entrar: entrarGoogle, sair, salvarDados, salvarLista,
+  viagem: { estado: "desconectado", usuario: null, viagens: [], erro: "" },
+  conectarViagem, lerViagem, observarViagem, gravarConversaoViagem, removerConversaoViagem
 };
 function atualizarPodeEditar() {
   const ehDono = !!(window.fb.espaco && window.fb.espaco.ehDono);
@@ -94,7 +96,7 @@ async function entrarGoogle() {
     }
   }
 }
-async function sair() { await signOut(auth); }
+async function sair() { try { await signOut(authViagem); } catch (e) {} await signOut(auth); }
 
 let pararEscuta = null;
 let pararEscutaLista = null;
@@ -118,9 +120,9 @@ async function abrirEspaco(user) {
       atualizadoEm: serverTimestamp()
     });
     await setDoc(doc(db, "espacos", espacoRef.id, "dados", "principal"),
-      { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], atualizadoEm: serverTimestamp() });
+      { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], integracaoViagem: {}, atualizadoEm: serverTimestamp() });
     await setDoc(doc(db, "espacos", espacoRef.id, "dados", "lista"),
-      { listas: [], atualizadoEm: serverTimestamp() });
+      { listas: [], produtosAprendidos: {}, atualizadoEm: serverTimestamp() });
     window.fb.espaco = { id: espacoRef.id, dono: user.uid, nome: "Gestão Financeira", donoEmail: email, membrosEmails: [email], ehDono: true };
     window.fb.permissoes = {};
     atualizarPodeEditar();
@@ -161,7 +163,8 @@ async function abrirEspaco(user) {
   if (temAcessoListaFb()) {
     pararEscutaLista = onSnapshot(doc(db, "espacos", espacoRef.id, "dados", "lista"), (s) => {
       const d = s.exists() ? s.data() : {};
-      window.fb.listaDados = { listas: Array.isArray(d.listas) ? d.listas : [] };
+      window.fb.listaDados = { listas: Array.isArray(d.listas) ? d.listas : [],
+        produtosAprendidos: d.produtosAprendidos && typeof d.produtosAprendidos === "object" ? d.produtosAprendidos : {} };
       if (!temAcessoFinancasFb()) window.fb.estado = "ok";
       status("Salvo ✓");
       avisar();
@@ -181,7 +184,8 @@ async function abrirEspaco(user) {
       transporte: d.transporte && typeof d.transporte === "object" ? d.transporte : { saldoInicial: 0 },
       perfis: d.perfis && typeof d.perfis === "object" ? d.perfis : {},
       painel: d.painel && typeof d.painel === "object" ? d.painel : {},
-      casa: Array.isArray(d.casa) ? d.casa : []
+      casa: Array.isArray(d.casa) ? d.casa : [],
+      integracaoViagem: d.integracaoViagem && typeof d.integracaoViagem === "object" ? d.integracaoViagem : {}
     };
     window.fb.estado = "ok";
     status("Salvo ✓");
@@ -214,6 +218,7 @@ function salvarDados() {
         perfis: window.fb.dados.perfis || {},
         painel: window.fb.dados.painel || {},
         casa: window.fb.dados.casa || [],
+        integracaoViagem: window.fb.dados.integracaoViagem || {},
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -231,6 +236,7 @@ function salvarLista() {
     try {
       await setDoc(doc(db, "espacos", window.fb.espaco.id, "dados", "lista"), {
         listas: (window.fb.listaDados && window.fb.listaDados.listas) || [],
+        produtosAprendidos: (window.fb.listaDados && window.fb.listaDados.produtosAprendidos) || {},
         atualizadoEm: serverTimestamp()
       });
       status("Salvo ✓");
@@ -239,6 +245,140 @@ function salvarLista() {
     }
   }, 500);
 }
+
+
+// ---- Integração com o site de viagem (v95) ----
+// A viagem vive em OUTRO projeto Firebase, com login Google próprio: a
+// sessão daqui não vale lá. A pessoa conecta uma vez (mesma conta Google) e
+// a sessão de lá fica persistida neste aparelho; depois sincroniza sozinho.
+// Configuração pública do projeto da viagem (identifica, não é segredo).
+const firebaseConfigViagem = {
+  apiKey: "AIzaSyDPh4X1UGobBm2dsuUJqtdlPWZIS_5LeVk",
+  authDomain: "viagem-lucas.firebaseapp.com",
+  projectId: "viagem-lucas",
+  storageBucket: "viagem-lucas.firebasestorage.app",
+  messagingSenderId: "1010740215251",
+  appId: "1:1010740215251:web:97d8f5981cd341beb50326"
+};
+const appViagem = initializeApp(firebaseConfigViagem, "viagem");
+const authViagem = getAuth(appViagem);
+const persistenciaViagem = setPersistence(authViagem, browserLocalPersistence).catch(() => {});
+const dbViagem = initializeFirestore(appViagem, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
+const avisarViagem = () => document.dispatchEvent(new CustomEvent("fb-viagem"));
+let pararEscutaViagem = null;
+let viagemObservada = "";
+
+async function conectarViagem() {
+  await persistenciaViagem;
+  const provider = new GoogleAuthProvider();
+  try {
+    await signInWithPopup(authViagem, provider);
+  } catch (e) {
+    if (["auth/popup-blocked", "auth/cancelled-popup-request", "auth/operation-not-supported-in-this-environment"].includes(e.code)) {
+      await signInWithRedirect(authViagem, provider);
+      return;
+    }
+    throw e;
+  }
+}
+async function listarViagens(user) {
+  const email = (user.email || "").toLowerCase();
+  const snap = await getDocs(query(collection(dbViagem, "viagens"), where("membrosEmails", "array-contains", email)));
+  const viagens = [];
+  for (const d of snap.docs) {
+    const b = d.data();
+    let carteiras = [];
+    try {
+      const cambio = await getDoc(doc(dbViagem, "viagens", d.id, "secoes", "cambio"));
+      if (cambio.exists()) carteiras = cambio.data().carteiras || [];
+    } catch (e) { /* sem acesso ao câmbio dessa viagem */ }
+    viagens.push({ id: d.id, nome: b.nome || "Viagem", carteiras });
+  }
+  viagens.sort((a, c) => String(a.nome).localeCompare(String(c.nome)));
+  return viagens;
+}
+async function lerViagem(id) {
+  const semAcesso = [];
+  const lerSecao = async nome => {
+    try {
+      const s = await getDoc(doc(dbViagem, "viagens", id, "secoes", nome));
+      return s.exists() ? s.data() : {};
+    } catch (e) { semAcesso.push(nome); return {}; }
+  };
+  const gastos = await lerSecao("gastos");
+  const cambio = await lerSecao("cambio");
+  let despesas = [];
+  try {
+    despesas = (await getDocs(collection(dbViagem, "viagens", id, "despesas"))).docs.map(d => d.data());
+  } catch (e) { semAcesso.push("despesas"); }
+  const base = (window.fb.viagem.viagens || []).find(v => v.id === id) || {};
+  return { id, nome: base.nome || "", categorias: gastos.categorias || [],
+    carteiras: cambio.carteiras || [], conversoes: cambio.conversoes || [],
+    despesas, semAcesso };
+}
+// Escuta a viagem configurada: mexeu lá, avisa o app pra sincronizar.
+function observarViagem(id) {
+  if (!id || viagemObservada === id) return;
+  viagemObservada = id;
+  if (pararEscutaViagem) pararEscutaViagem();
+  let timer = null, primeira = true;
+  const mudou = () => {
+    if (primeira) return; // o disparo inicial é só a leitura de abertura
+    clearTimeout(timer);
+    timer = setTimeout(() => document.dispatchEvent(new CustomEvent("fb-viagem-mudou")), 800);
+  };
+  const parar = [
+    onSnapshot(doc(dbViagem, "viagens", id, "secoes", "gastos"), mudou, () => {}),
+    onSnapshot(doc(dbViagem, "viagens", id, "secoes", "cambio"), mudou, () => {}),
+    onSnapshot(collection(dbViagem, "viagens", id, "despesas"), mudou, () => {})
+  ];
+  pararEscutaViagem = () => parar.forEach(f => f());
+  setTimeout(() => { primeira = false; }, 2500);
+}
+async function gravarConversoesViagem(id, transformar) {
+  const ref = doc(dbViagem, "viagens", id, "secoes", "cambio");
+  const s = await getDoc(ref);
+  const atual = s.exists() ? s.data() : {};
+  const conversoes = transformar([...(atual.conversoes || [])]);
+  await setDoc(ref, { conversoes, carteiras: atual.carteiras || [], atualizadoEm: serverTimestamp() }, { merge: true });
+}
+async function gravarConversaoViagem(id, conversao) {
+  await gravarConversoesViagem(id, lista => {
+    const i = lista.findIndex(v => v.id === conversao.id || v.origemFinancas === conversao.origemFinancas);
+    if (i >= 0) lista[i] = { ...lista[i], ...conversao }; else lista.push(conversao);
+    return lista;
+  });
+}
+async function removerConversaoViagem(id, conversaoId) {
+  await gravarConversoesViagem(id, lista => lista.filter(v => v.id !== conversaoId));
+}
+async function iniciarAuthViagem() {
+  await persistenciaViagem;
+  try { await getRedirectResult(authViagem); } catch (e) { /* sem redirect pendente */ }
+  onAuthStateChanged(authViagem, async user => {
+    window.fb.viagem.usuario = user;
+    if (!user) {
+      window.fb.viagem.estado = "desconectado";
+      window.fb.viagem.viagens = [];
+      if (pararEscutaViagem) pararEscutaViagem();
+      viagemObservada = "";
+      avisarViagem();
+      return;
+    }
+    try {
+      window.fb.viagem.viagens = await listarViagens(user);
+      window.fb.viagem.estado = "conectado";
+      window.fb.viagem.erro = "";
+    } catch (e) {
+      window.fb.viagem.estado = "erro";
+      window.fb.viagem.erro = e.code || e.message;
+    }
+    avisarViagem();
+  });
+}
+iniciarAuthViagem();
 
 // So depois de restaurar a sessao persistente e de processar um possivel
 // retorno do redirect e que o estado pode virar "sem-login". Antes disso
@@ -255,8 +395,8 @@ async function iniciarAuth() {
     if (pararEscutaMembro) pararEscutaMembro();
     window.fb.estado = "sem-login";
     window.fb.espaco = null;
-    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [] };
-    window.fb.listaDados = { listas: [] };
+    window.fb.dados = { contas: [], cartoes: [], lancamentos: [], compromissos: [], transporte: { saldoInicial: 0 }, perfis: {}, painel: {}, casa: [], integracaoViagem: {} };
+    window.fb.listaDados = { listas: [], produtosAprendidos: {} };
     window.fb.permissoes = {};
     window.fb.podeEditar = false; window.fb.podeEditarLista = false;
     avisar();
