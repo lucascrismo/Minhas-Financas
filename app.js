@@ -2030,12 +2030,12 @@ function aplicarPermissoes() {
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
      "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar",
      "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
-     "notaav-total-itens", "notaav-desconto", "notaav-categoria", "notaav-forma", "notaav-conta", "notaav-bolso", "notaav-cartao", "notaav-parcelas", "notaav-valor-parcela", "notaav-fatura", "notaav-lancar", "notaav-limpar"];
+     "notaav-total-itens", "notaav-desconto", "notaav-parte", "notaav-categoria", "notaav-pagamento-adicionar", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
     if (caixaLista && caixaLista.querySelectorAll)
-      caixaLista.querySelectorAll("[data-item-pego], [data-item-editar], [data-item-excluir]")
+      caixaLista.querySelectorAll("[data-item-pego], [data-item-editar], [data-item-excluir], [data-pag-campo], [data-pag-remover]")
         .forEach(el => { el.disabled = true; });
   }
   const rotuloPermLista = $("lista-permissao");
@@ -3071,7 +3071,10 @@ function montarLancamentoNotaAvulsa(op) {
     moeda: "BRL", notaChave: soDigitos(op.chave), obs: "NFC-e " + soDigitos(op.chave) +
       (op.qtdItens ? " · " + op.qtdItens + " item(ns)" : "") +
       (Number(op.desconto) > 0.004 ? " · total dos itens " + dinheiro(op.totalItens, "BRL") +
-        ", desconto " + dinheiro(op.desconto, "BRL") + ", valor pago " + dinheiro(valor, "BRL") : "") };
+        ", desconto " + dinheiro(op.desconto, "BRL") + ", valor pago " + dinheiro(op.valorPagoNota ?? valor, "BRL") : "") +
+      (Number(op.parte) > 0 && Number(op.valorPagoNota) > Number(op.parte) + 0.004
+        ? " · sua parte " + dinheiro(op.parte, "BRL") + " de " + dinheiro(op.valorPagoNota, "BRL") : "") +
+      (Number(op.qtdPagamentos) > 1 ? " · pagamento " + op.pagamentoIndice + " de " + op.qtdPagamentos : "") };
   if (forma === "credito") {
     const cartao = op.cartao;
     // v107: mesma arquitetura do Novo gasto (Lançamentos): parcelas,
@@ -3090,61 +3093,222 @@ function montarLancamentoNotaAvulsa(op) {
     faturaInicio: "", bolso: forma === "beneficio" ? (op.bolso || "refeicao") : "",
     dono: donoNormalizado(conta.dono) };
 }
+// v108: valor da sua parte + varias formas de pagamento somando a parte.
+// Um lancamento nas Financas por pagamento; dedupe continua pela chave.
+let pagamentosNotaAvulsa = null; // [{forma, valor, contaId, bolso, cartaoId, parcelas, valorParcela, fatura}]
+let parteNotaAvulsaEditada = false;
+let ultimaChaveNotaAvulsa = "";
+const fmtValorCampo = v => String(arred2(v)).replace(".", ",");
+function novoPagamentoNotaAvulsa(valor) {
+  return { forma: "debito", valor: arred2(valor || 0), contaId: "", bolso: "refeicao",
+    cartaoId: "", parcelas: 1, valorParcela: 0, fatura: "" };
+}
+function garantirPagamentosNotaAvulsa() {
+  if (!Array.isArray(pagamentosNotaAvulsa) || !pagamentosNotaAvulsa.length)
+    pagamentosNotaAvulsa = [novoPagamentoNotaAvulsa(valorParteNotaAvulsa())];
+  return pagamentosNotaAvulsa;
+}
+function pagamentosNotaAvulsaAtual() { return garantirPagamentosNotaAvulsa(); }
+function definirPagamentosNotaAvulsa(lista, parteEditada) {
+  pagamentosNotaAvulsa = Array.isArray(lista) && lista.length ? lista : [novoPagamentoNotaAvulsa(0)];
+  if (parteEditada !== undefined) parteNotaAvulsaEditada = !!parteEditada;
+  return pagamentosNotaAvulsa;
+}
+function valorPagoNotaAvulsa() { return parseValorBR($("notaav-valor") && $("notaav-valor").value); }
+function valorParteNotaAvulsa() {
+  const parte = parseValorBR($("notaav-parte") && $("notaav-parte").value);
+  return parte > 0 ? arred2(parte) : arred2(valorPagoNotaAvulsa());
+}
+// Parte segue o valor pago ate Lucas editar a parte na mao (nota dividida).
+function sincronizarParteNotaAvulsa() {
+  const pago = valorPagoNotaAvulsa();
+  if (!parteNotaAvulsaEditada && $("notaav-parte"))
+    $("notaav-parte").value = pago > 0 ? fmtValorCampo(pago) : "";
+  const pags = garantirPagamentosNotaAvulsa();
+  if (pags.length === 1) { // pagamento unico acompanha a parte
+    pags[0].valor = valorParteNotaAvulsa();
+    recalcularParcelaPagamentoNotaAvulsa(0);
+  }
+  atualizarResumoPagamentosNotaAvulsa();
+}
+function somaPagamentosNotaAvulsa() {
+  return arred2(garantirPagamentosNotaAvulsa().reduce((s, p) => s + (Number(p.valor) || 0), 0));
+}
+function atualizarResumoPagamentosNotaAvulsa() {
+  const el = $("notaav-pagamentos-resumo"); if (!el) return null;
+  const parte = valorParteNotaAvulsa(), soma = somaPagamentosNotaAvulsa();
+  const dif = arred2(parte - soma);
+  let txt = "", classe = "";
+  if (parte > 0 && Math.abs(dif) <= 0.004) {
+    txt = "Pagamentos: " + dinheiro(soma, "BRL") + " — fecha com a sua parte ✓"; classe = "ok";
+  } else if (parte > 0 && dif > 0) {
+    txt = "Pagamentos: " + dinheiro(soma, "BRL") + " de " + dinheiro(parte, "BRL") + " — falta " + dinheiro(dif, "BRL") + "."; classe = "erro";
+  } else if (parte > 0) {
+    txt = "Pagamentos: " + dinheiro(soma, "BRL") + " de " + dinheiro(parte, "BRL") + " — sobra " + dinheiro(-dif, "BRL") + "."; classe = "erro";
+  }
+  el.textContent = txt;
+  if (el.classList) { el.classList.remove("ok"); el.classList.remove("erro"); if (classe) el.classList.add(classe); }
+  return { parte, soma, dif };
+}
+function contasParaPagamentoNotaAvulsa(forma) {
+  return dados().contas.filter(c => forma === "beneficio" ? contaVale(c)
+    : !contaVale(c) && moedasDaConta(c).includes("BRL"));
+}
+function recalcularParcelaPagamentoNotaAvulsa(i) {
+  const p = garantirPagamentosNotaAvulsa()[i]; if (!p) return;
+  const n = Math.min(60, Math.max(1, Math.round(Number(p.parcelas) || 1)));
+  p.parcelas = n;
+  if (p.forma === "credito" && p.valor > 0) p.valorParcela = arred2(p.valor / n);
+}
+function renderPagamentosNotaAvulsa() {
+  const caixa = $("notaav-pagamentos"); if (!caixa) return;
+  const pags = garantirPagamentosNotaAvulsa();
+  const pode = podeEditarSecao("lista");
+  const dis = pode ? "" : " disabled";
+  const opcoesForma = [["debito","Débito"],["pix","Pix"],["beneficio","Sodexo / vale"],
+    ["credito","Crédito"],["dinheiro","Dinheiro"],["outro","Outro"]];
+  caixa.innerHTML = pags.map((p, i) => {
+    const vale = p.forma === "beneficio", credito = p.forma === "credito";
+    const contas = contasParaPagamentoNotaAvulsa(p.forma);
+    if (!credito && !contas.some(c => c.id === p.contaId)) p.contaId = contas.length ? contas[0].id : "";
+    if (credito && !dados().cartoes.some(k => k.id === p.cartaoId))
+      p.cartaoId = dados().cartoes.length ? dados().cartoes[0].id : "";
+    if (credito && !p.fatura) {
+      const cartao = cartaoPorId(p.cartaoId);
+      if (cartao) p.fatura = faturaDaCompra(cartao, ($("notaav-data") && $("notaav-data").value) || hoje());
+    }
+    const campo = (nome, rotulo, interno) =>
+      `<label class="campo-lista"><span>${rotulo}</span>${interno}</label>`;
+    const sel = (nome, opcoes, atual) =>
+      `<select data-pag-campo="${nome}" data-pag-indice="${i}"${dis}>${opcoes}</select>`;
+    const inp = (nome, valor, extra) =>
+      `<input data-pag-campo="${nome}" data-pag-indice="${i}" value="${esc(valor)}" ${extra || ""}${dis}>`;
+    let campos = campo("forma", "Forma de pagamento",
+        sel("forma", opcoesForma.map(([v, r]) =>
+          `<option value="${v}"${v === p.forma ? " selected" : ""}>${r}</option>`).join("")))
+      + campo("valor", "Valor deste pagamento (R$)",
+        inp("valor", p.valor > 0 ? fmtValorCampo(p.valor) : "", 'type="text" inputmode="decimal" placeholder="0,00"'));
+    if (!credito) campos += campo("contaId", vale ? "Vale / Sodexo" : "Conta",
+      sel("contaId", contas.length
+        ? contas.map(c => `<option value="${esc(c.id)}"${c.id === p.contaId ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
+        : `<option value="">${vale ? "Nenhum vale cadastrado" : "Nenhuma conta em real cadastrada"}</option>`));
+    if (vale) campos += campo("bolso", "Bolso do vale",
+      sel("bolso", [["refeicao","Refeição"],["alimentacao","Alimentação"]]
+        .map(([v, r]) => `<option value="${v}"${v === p.bolso ? " selected" : ""}>${r}</option>`).join("")));
+    if (credito) campos += campo("cartaoId", "Cartão de crédito",
+        sel("cartaoId", dados().cartoes.length
+          ? dados().cartoes.map(k => `<option value="${esc(k.id)}"${k.id === p.cartaoId ? " selected" : ""}>${esc(k.nome)}</option>`).join("")
+          : `<option value="">Nenhum cartão cadastrado</option>`))
+      + campo("parcelas", "Parcelas",
+        inp("parcelas", p.parcelas || 1, 'type="number" min="1" max="60" step="1" inputmode="numeric"'))
+      + campo("valorParcela", "Valor de cada parcela (R$)",
+        inp("valorParcela", p.valorParcela > 0 ? fmtValorCampo(p.valorParcela) : "", 'type="text" inputmode="decimal" placeholder="0,00"'))
+      + campo("fatura", "Primeira parcela na fatura de",
+        inp("fatura", p.fatura || "", 'type="month"'));
+    return `<div class="pagamento-nota">
+      <div class="pagamento-nota-titulo"><strong>Pagamento ${i + 1}</strong>
+      ${pags.length > 1 ? `<button class="btn sec" type="button" data-pag-remover="${i}"${dis}>Remover</button>` : ""}</div>
+      <div class="grade-lista-topo pagamento-nota-grade">${campos}</div>
+      ${credito ? `<p class="vazio">Crédito não sai do saldo agora: o valor deste pagamento entra nas faturas, parcelado como no Novo gasto. A parcela é calculada e pode ser editada se tiver juros.</p>` : ""}
+    </div>`;
+  }).join("");
+  if (caixa.querySelectorAll) {
+    caixa.querySelectorAll("[data-pag-campo]").forEach(el => {
+      const i = Number(el.dataset.pagIndice), nome = el.dataset.pagCampo;
+      const evento = () => atualizarPagamentoNotaAvulsa(i, nome, el.value, el);
+      if (el.tagName === "SELECT" || nome === "fatura") el.onchange = evento; else el.oninput = evento;
+    });
+    caixa.querySelectorAll("[data-pag-remover]").forEach(el => {
+      el.onclick = () => removerPagamentoNotaAvulsa(Number(el.dataset.pagRemover));
+    });
+  }
+  atualizarResumoPagamentosNotaAvulsa();
+}
+function atualizarPagamentoNotaAvulsa(i, nome, valor, el) {
+  const p = garantirPagamentosNotaAvulsa()[i]; if (!p) return null;
+  if (nome === "valor") p.valor = arred2(parseValorBR(valor));
+  else if (nome === "parcelas") p.parcelas = Math.min(60, Math.max(1, Math.round(Number(valor) || 1)));
+  else if (nome === "valorParcela") p.valorParcela = arred2(parseValorBR(valor));
+  else p[nome] = valor;
+  if (nome === "forma") {
+    if (p.forma === "credito") { p.fatura = ""; recalcularParcelaPagamentoNotaAvulsa(i); }
+    renderPagamentosNotaAvulsa();
+  } else if (nome === "cartaoId") {
+    p.fatura = ""; renderPagamentosNotaAvulsa();
+  } else if (nome === "valor" || nome === "parcelas") {
+    recalcularParcelaPagamentoNotaAvulsa(i);
+    // atualiza so o campo da parcela, sem re-renderizar e perder o foco
+    const caixa = $("notaav-pagamentos");
+    if (caixa && caixa.querySelectorAll && p.forma === "credito")
+      caixa.querySelectorAll("[data-pag-campo]").forEach(x => {
+        if (Number(x.dataset.pagIndice) === i && x.dataset.pagCampo === "valorParcela")
+          x.value = p.valorParcela > 0 ? fmtValorCampo(p.valorParcela) : "";
+      });
+    atualizarResumoPagamentosNotaAvulsa();
+  } else atualizarResumoPagamentosNotaAvulsa();
+  return p;
+}
+function adicionarPagamentoNotaAvulsa(pag) {
+  const pags = garantirPagamentosNotaAvulsa();
+  const falta = arred2(valorParteNotaAvulsa() - somaPagamentosNotaAvulsa());
+  const novo = { ...novoPagamentoNotaAvulsa(falta > 0 ? falta : 0), ...(pag || {}) };
+  pags.push(novo);
+  recalcularParcelaPagamentoNotaAvulsa(pags.length - 1);
+  renderPagamentosNotaAvulsa();
+  return novo;
+}
+function removerPagamentoNotaAvulsa(i) {
+  const pags = garantirPagamentosNotaAvulsa();
+  if (pags.length <= 1) return null;
+  const [removido] = pags.splice(i, 1);
+  if (pags.length === 1) pags[0].valor = valorParteNotaAvulsa();
+  renderPagamentosNotaAvulsa();
+  return removido;
+}
+// Le os campos da tela para o estado (o estado ja e atualizado a cada tecla;
+// isto cobre preenchimento sem evento, ex.: autofill).
+function lerPagamentosNotaAvulsaDaTela() {
+  const caixa = $("notaav-pagamentos");
+  if (!caixa || !caixa.querySelectorAll) return garantirPagamentosNotaAvulsa();
+  const campos = [...caixa.querySelectorAll("[data-pag-campo]")];
+  if (!campos.length) return garantirPagamentosNotaAvulsa();
+  campos.forEach(el => {
+    const p = garantirPagamentosNotaAvulsa()[Number(el.dataset.pagIndice)]; if (!p) return;
+    const nome = el.dataset.pagCampo;
+    if (nome === "valor" || nome === "valorParcela") p[nome] = arred2(parseValorBR(el.value));
+    else if (nome === "parcelas") p.parcelas = Math.min(60, Math.max(1, Math.round(Number(el.value) || 1)));
+    else p[nome] = el.value;
+  });
+  return garantirPagamentosNotaAvulsa();
+}
 function renderNotaAvulsa() {
   const selCat = $("notaav-categoria"); if (!selCat) return;
   const catAtual = selCat.value || "Mercado";
   selCat.innerHTML = CATEGORIAS.saida.map(c => `<option>${esc(c)}</option>`).join("");
   selCat.value = CATEGORIAS.saida.includes(catAtual) ? catAtual : "Mercado";
   if ($("notaav-data") && !$("notaav-data").value) $("notaav-data").value = hoje();
-  ajustarFormaNotaAvulsa();
-  const hist = lancamentos().filter(l => l.notaChave)
-    .sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 10);
+  sincronizarParteNotaAvulsa();
+  renderPagamentosNotaAvulsa();
+  // Historico agrupado por nota: parte dele + pagamentos (v108).
+  const porChave = new Map();
+  lancamentos().filter(l => l.notaChave).forEach(l => {
+    if (!porChave.has(l.notaChave)) porChave.set(l.notaChave, []);
+    porChave.get(l.notaChave).push(l);
+  });
+  const hist = [...porChave.values()]
+    .sort((x, y) => String(y[0].data).localeCompare(String(x[0].data))).slice(0, 10);
   if ($("notaav-historico")) $("notaav-historico").innerHTML = hist.length
-    ? hist.map(l => `<div class="nota-linha"><div><span class="nome">${esc(l.descricao)}</span>
-        <small>${dataBR(l.data)} · ${esc(l.categoria || "")} · ${esc(FORMAS[l.forma] || l.forma || "")}${l.forma === "credito" && Number(l.parcelas) > 1 ? " · " + l.parcelas + "x de " + dinheiro(l.valorParcela, "BRL") : ""} · chave …${esc(String(l.notaChave).slice(-6))}</small></div>
-        <span class="diferenca">${dinheiro(l.valor, "BRL")}</span></div>`).join("")
+    ? hist.map(grupo => {
+        const l = grupo[0], total = arred2(grupo.reduce((s, x) => s + (Number(x.valor) || 0), 0));
+        const detalhe = grupo.map(x => esc(FORMAS[x.forma] || x.forma || "")
+          + (x.forma === "credito" && Number(x.parcelas) > 1
+            ? " " + x.parcelas + "x de " + dinheiro(x.valorParcela, "BRL") : "")
+          + " " + dinheiro(x.valor, "BRL")).join(" · ");
+        return `<div class="nota-linha"><div><span class="nome">${esc(l.descricao)}</span>
+        <small>${dataBR(l.data)} · ${esc(l.categoria || "")} · ${detalhe} · chave …${esc(String(l.notaChave).slice(-6))}</small></div>
+        <span class="diferenca">${dinheiro(total, "BRL")}</span></div>`;
+      }).join("")
     : `<p class="vazio">Nenhuma nota lançada ainda.</p>`;
-}
-// v107: espelho de recalcularParcela() do Novo gasto, sobre o valor pago.
-function recalcularParcelaNotaAvulsa() {
-  if (!$("notaav-parcelas") || !$("notaav-valor-parcela")) return;
-  const n = Math.min(60, Math.max(1, Math.round(Number($("notaav-parcelas").value) || 1)));
-  const total = parseValorBR($("notaav-valor") && $("notaav-valor").value);
-  if (total > 0) $("notaav-valor-parcela").value = String(arred2(total / n)).replace(".", ",");
-}
-function ajustarFormaNotaAvulsa() {
-  const forma = $("notaav-forma") ? $("notaav-forma").value : "debito";
-  const vale = forma === "beneficio", credito = forma === "credito";
-  const contas = dados().contas.filter(c => vale ? contaVale(c)
-    : !contaVale(c) && moedasDaConta(c).includes("BRL"));
-  const selConta = $("notaav-conta");
-  if (selConta) {
-    const atual = selConta.value;
-    selConta.innerHTML = contas.length
-      ? contas.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("")
-      : `<option value="">${vale ? "Nenhum vale cadastrado" : "Nenhuma conta em real cadastrada"}</option>`;
-    if (contas.some(c => c.id === atual)) selConta.value = atual;
-  }
-  const selCartao = $("notaav-cartao");
-  if (selCartao) {
-    const atual = selCartao.value;
-    selCartao.innerHTML = dados().cartoes.length
-      ? dados().cartoes.map(k => `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("")
-      : `<option value="">Nenhum cartão cadastrado</option>`;
-    if (dados().cartoes.some(k => k.id === atual)) selCartao.value = atual;
-  }
-  if ($("notaav-conta-box")) $("notaav-conta-box").hidden = credito;
-  if ($("notaav-bolso-box")) $("notaav-bolso-box").hidden = !vale;
-  if ($("notaav-cartao-box")) $("notaav-cartao-box").hidden = !credito;
-  if ($("notaav-parcelas-box")) $("notaav-parcelas-box").hidden = !credito;
-  if ($("notaav-valor-parcela-box")) $("notaav-valor-parcela-box").hidden = !credito;
-  if ($("notaav-fatura-box")) $("notaav-fatura-box").hidden = !credito;
-  if ($("notaav-credito-ajuda")) $("notaav-credito-ajuda").hidden = !credito;
-  if (credito) recalcularParcelaNotaAvulsa();
-  if (credito && $("notaav-fatura") && !$("notaav-fatura").value) {
-    const cartao = cartaoPorId(selCartao ? selCartao.value : "");
-    if (cartao) $("notaav-fatura").value = faturaDaCompra(cartao, $("notaav-data").value || hoje());
-  }
 }
 function statusNotaAvulsa(txt, classe) {
   const st = $("notaav-status"); if (!st) return;
@@ -3156,7 +3320,7 @@ function preencherTotalNotaAvulsa(itens, resumo) {
   const r = resumoEfetivoNota(resumo || resumoNotaDeItens(lista, 0, 0), lista, $("notaav-desconto"));
   preencherCamposResumoNota({ campoTotalItens: $("notaav-total-itens"),
     campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor") }, r);
-  recalcularParcelaNotaAvulsa();
+  sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
   return r.valorPago;
 }
 // Editar total/desconto recalcula o valor pago; editar o pago ajusta o desconto.
@@ -3169,7 +3333,7 @@ function atualizarValorPagoNotaAvulsa(origem) {
     const pago = parseValorBR($("notaav-valor").value);
     if (total > 0 && $("notaav-desconto"))
       $("notaav-desconto").value = pago < total ? fmt(total - pago) : "";
-    recalcularParcelaNotaAvulsa();
+    sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
     return pago;
   }
   const desconto = Math.min(Math.max(0, parseValorBR($("notaav-desconto") && $("notaav-desconto").value)), total);
@@ -3177,7 +3341,7 @@ function atualizarValorPagoNotaAvulsa(origem) {
   if ($("notaav-valor")) $("notaav-valor").value = total > 0 ? fmt(pago) : "";
   if (itens.length) mostrarPreviaItensNota("notaav-previa", itens,
     resumoNotaDeItens(itens, desconto, 0));
-  recalcularParcelaNotaAvulsa();
+  sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
   return pago;
 }
 function lancarNotaAvulsa() {
@@ -3196,42 +3360,70 @@ function lancarNotaAvulsa() {
   if (!(valor > 0)) { statusNotaAvulsa("Informe o valor pago da nota (ou cole os itens para somar).", "erro"); return null; }
   const ja = notaJaLancada(chave);
   if (ja) {
-    statusNotaAvulsa("Essa nota já foi lançada nas Finanças (" + dinheiro(ja.valor, "BRL") + " em " + dataBR(ja.data) + "). Não lancei de novo.", "erro");
+    const totalJa = arred2(lancamentos().filter(l => soDigitos(l.notaChave) === chave).reduce((s, l) => s + (Number(l.valor) || 0), 0));
+    statusNotaAvulsa("Essa nota já foi lançada nas Finanças (" + dinheiro(totalJa, "BRL") + " em " + dataBR(ja.data) + "). Não lancei de novo.", "erro");
     return null;
   }
   if (!podeEditar()) { statusNotaAvulsa("Você pode ver a lista, mas não tem permissão para lançar nas Finanças.", "erro"); return null; }
-  const forma = $("notaav-forma").value;
-  const conta = contaPorId($("notaav-conta").value);
-  const cartao = cartaoPorId($("notaav-cartao").value);
-  if (forma === "credito" && !cartao) { statusNotaAvulsa("Cadastre um cartão ou escolha outra forma de abatimento.", "erro"); return null; }
-  if (forma !== "credito" && !conta) {
-    statusNotaAvulsa(forma === "beneficio" ? "Nenhum vale/Sodexo cadastrado nas Finanças." : "Nenhuma conta em real cadastrada nas Finanças.", "erro");
+  // v108: so a parte dele abate; um lancamento por forma de pagamento.
+  const parte = valorParteNotaAvulsa();
+  if (!(parte > 0)) { statusNotaAvulsa("Informe o valor da sua parte.", "erro"); return null; }
+  if (parte > valor + 0.004) {
+    statusNotaAvulsa("A sua parte (" + dinheiro(parte, "BRL") + ") não pode ser maior que o valor pago da nota (" + dinheiro(valor, "BRL") + ").", "erro");
     return null;
   }
-  const lanc = montarLancamentoNotaAvulsa({ chave, valor, forma, conta, cartao,
-    bolso: $("notaav-bolso").value, fatura: $("notaav-fatura").value,
-    parcelas: $("notaav-parcelas") ? $("notaav-parcelas").value : 1,
-    valorParcela: parseValorBR($("notaav-valor-parcela") && $("notaav-valor-parcela").value),
-    data: $("notaav-data").value || hoje(),
-    descricao: $("notaav-descricao").value.trim() || "Nota fiscal (NFC-e)",
-    categoria: $("notaav-categoria").value || "Mercado", qtdItens: itens.length,
-    totalItens, desconto });
+  const pags = lerPagamentosNotaAvulsaDaTela();
+  for (let i = 0; i < pags.length; i++) {
+    const p = pags[i];
+    if (!(p.valor > 0)) { statusNotaAvulsa("Informe o valor do pagamento " + (i + 1) + ".", "erro"); return null; }
+    if (p.forma === "credito" && !cartaoPorId(p.cartaoId)) {
+      statusNotaAvulsa("Pagamento " + (i + 1) + ": cadastre um cartão ou escolha outra forma.", "erro"); return null;
+    }
+    if (p.forma !== "credito" && !contaPorId(p.contaId)) {
+      statusNotaAvulsa("Pagamento " + (i + 1) + ": " + (p.forma === "beneficio"
+        ? "nenhum vale/Sodexo cadastrado nas Finanças." : "nenhuma conta em real cadastrada nas Finanças."), "erro");
+      return null;
+    }
+  }
+  const soma = somaPagamentosNotaAvulsa(), dif = arred2(parte - soma);
+  if (Math.abs(dif) > 0.004) {
+    atualizarResumoPagamentosNotaAvulsa();
+    statusNotaAvulsa(dif > 0
+      ? "Os pagamentos somam " + dinheiro(soma, "BRL") + " e falta " + dinheiro(dif, "BRL") + " para fechar a sua parte (" + dinheiro(parte, "BRL") + "). Não lancei."
+      : "Os pagamentos somam " + dinheiro(soma, "BRL") + " e sobra " + dinheiro(-dif, "BRL") + " além da sua parte (" + dinheiro(parte, "BRL") + "). Não lancei.", "erro");
+    return null;
+  }
+  const descricao = $("notaav-descricao").value.trim() || "Nota fiscal (NFC-e)";
+  const categoria = $("notaav-categoria").value || "Mercado";
+  const data = $("notaav-data").value || hoje();
+  const lancs = pags.map((p, i) => montarLancamentoNotaAvulsa({ chave, valor: p.valor,
+    forma: p.forma, conta: contaPorId(p.contaId), cartao: cartaoPorId(p.cartaoId),
+    bolso: p.bolso, fatura: p.fatura, parcelas: p.parcelas, valorParcela: p.valorParcela,
+    data, descricao, categoria, qtdItens: itens.length, totalItens, desconto,
+    valorPagoNota: valor, parte, pagamentoIndice: i + 1, qtdPagamentos: pags.length }));
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
-  dados().lancamentos.push(lanc);
-  listaComprasDados().notasAvulsas.unshift({ chave, valor, totalItens, desconto,
-    parcelas: lanc.parcelas || 1, valorParcela: lanc.valorParcela || 0,
-    faturaInicio: lanc.faturaInicio || "", data: lanc.data,
-    descricao: lanc.descricao, itens, lancamentoId: lanc.id, lancadaEm: Date.now() });
+  lancs.forEach(l => dados().lancamentos.push(l));
+  listaComprasDados().notasAvulsas.unshift({ chave, valor: parte, valorPago: valor, parte,
+    totalItens, desconto,
+    pagamentos: pags.map((p, i) => ({ forma: p.forma, valor: p.valor, contaId: p.contaId || "",
+      bolso: p.forma === "beneficio" ? p.bolso : "", cartaoId: p.cartaoId || "",
+      parcelas: lancs[i].parcelas || 1, valorParcela: lancs[i].valorParcela || 0,
+      faturaInicio: lancs[i].faturaInicio || "", lancamentoId: lancs[i].id })),
+    parcelas: lancs[0].parcelas || 1, valorParcela: lancs[0].valorParcela || 0,
+    faturaInicio: lancs[0].faturaInicio || "", data, descricao, itens,
+    lancamentoId: lancs[0].id, lancamentoIds: lancs.map(l => l.id), lancadaEm: Date.now() });
   window.fb.salvarDados();
   if (podeEditarSecao("lista")) salvarListaCompras();
-  statusNotaAvulsa("Nota lançada nas Finanças pelo valor pago: " + dinheiro(valor, "BRL")
+  statusNotaAvulsa("Nota lançada nas Finanças: sua parte " + dinheiro(parte, "BRL")
+    + (parte < valor - 0.004 ? " de " + dinheiro(valor, "BRL") + " pagos na nota" : "")
     + (desconto > 0.004 ? " (total dos itens " + dinheiro(totalItens, "BRL")
       + " − desconto " + dinheiro(desconto, "BRL") + ")" : "")
-    + " em " + lanc.categoria + " (" + (FORMAS[forma] || forma)
-    + (forma === "credito" ? ", " + lanc.parcelas + "x de " + dinheiro(lanc.valorParcela, "BRL")
-      + " a partir da fatura de " + mesBR(lanc.faturaInicio) : "") + ").", "ok");
+    + " em " + categoria + " — " + pags.map((p, i) => (FORMAS[p.forma] || p.forma) + " "
+      + dinheiro(p.valor, "BRL") + (p.forma === "credito"
+        ? " (" + lancs[i].parcelas + "x de " + dinheiro(lancs[i].valorParcela, "BRL")
+          + " a partir da fatura de " + mesBR(lancs[i].faturaInicio) + ")" : "")).join(" · ") + ".", "ok");
   renderNotaAvulsa(); aplicarPermissoes();
-  return lanc;
+  return lancs;
 }
 
 // Navegação entre módulos
@@ -3434,15 +3626,18 @@ if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
       campoValorPago: $("notaav-valor") }), 0);
 if ($("notaav-chave")) $("notaav-chave").oninput = () => {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
+  if (chave && chave !== ultimaChaveNotaAvulsa) { ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false; }
   if (chave) statusNotaAvulsa("Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo.");
 };
-if ($("notaav-forma")) $("notaav-forma").onchange = ajustarFormaNotaAvulsa;
-if ($("notaav-cartao")) $("notaav-cartao").onchange = () => { if ($("notaav-fatura")) $("notaav-fatura").value = ""; ajustarFormaNotaAvulsa(); };
+if ($("notaav-parte")) $("notaav-parte").oninput = () => {
+  parteNotaAvulsaEditada = !!$("notaav-parte").value.trim();
+  sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
+};
+if ($("notaav-pagamento-adicionar")) $("notaav-pagamento-adicionar").onclick = () => adicionarPagamentoNotaAvulsa();
 if ($("notaav-itens")) $("notaav-itens").onchange = () => preencherTotalNotaAvulsa();
 if ($("notaav-desconto")) $("notaav-desconto").oninput = () => atualizarValorPagoNotaAvulsa("desconto");
 if ($("notaav-total-itens")) $("notaav-total-itens").oninput = () => atualizarValorPagoNotaAvulsa("total");
 if ($("notaav-valor")) $("notaav-valor").onchange = () => atualizarValorPagoNotaAvulsa("valor");
-if ($("notaav-parcelas")) $("notaav-parcelas").oninput = recalcularParcelaNotaAvulsa;
 if ($("nota-desconto")) $("nota-desconto").oninput = () => {
   const itens = parseItensNota($("nota-itens") ? $("nota-itens").value : "");
   const r = resumoNotaDeItens(itens, parseValorBR($("nota-desconto").value), 0);
@@ -3451,8 +3646,8 @@ if ($("nota-desconto")) $("nota-desconto").oninput = () => {
 };
 if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
-  ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-total-itens", "notaav-desconto", "notaav-valor-parcela"].forEach(id => { if ($(id)) $(id).value = ""; });
-  if ($("notaav-parcelas")) $("notaav-parcelas").value = 1;
+  ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-total-itens", "notaav-desconto", "notaav-parte"].forEach(id => { if ($(id)) $(id).value = ""; });
+  ultimaChaveNotaAvulsa = ""; definirPagamentosNotaAvulsa(null, false); renderPagamentosNotaAvulsa(); atualizarResumoPagamentosNotaAvulsa();
   urlsNotaQR["notaav-chave"] = "";
   mostrarPreviaItensNota("notaav-previa", []);
   statusNotaAvulsa("");
@@ -3608,7 +3803,7 @@ function aplicarLeituraNotaQR(texto, destino) {
   // Campo mostra so a chave de 44 digitos; a URL do QR fica guardada
   // internamente (urlsNotaQR) p/ abrir a nota oficial e buscar na SEFAZ.
   if (destino === "avulsa") {
-    if ($("notaav-chave")) { $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
+    if ($("notaav-chave")) { if (chave !== ultimaChaveNotaAvulsa) { ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false; } $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
     sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
       status: $("notaav-status"), previaId: "notaav-previa",
       campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),

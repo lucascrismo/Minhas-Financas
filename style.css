@@ -270,3 +270,12 @@ body.organizando .resumo.clicavel{cursor:grab}
 .nota-resumo-pago{font-size:1.08rem;font-weight:800;color:var(--verde)}
 .grade-nota-valores{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;margin:12px 0}
 @media (max-width:520px){.grade-nota-valores{grid-template-columns:1fr}.nota-resumo-linha strong{margin-left:auto}}
+
+/* v108: valor da sua parte + varias formas de pagamento na nota avulsa */
+.pagamento-nota{border:1px solid var(--borda);border-radius:14px;padding:12px 14px 2px;margin:12px 0;background:#fbfefc}
+.pagamento-nota-titulo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pagamento-nota-titulo .btn{min-height:40px;white-space:normal;overflow-wrap:break-word}
+.pagamento-nota-grade{margin:10px 0}
+#notaav-pagamentos-resumo{font-weight:700;overflow-wrap:break-word}
+#notaav-pagamentos-resumo.ok{color:var(--verde)}
+#notaav-pagamentos-resumo.erro{color:var(--perigo)}

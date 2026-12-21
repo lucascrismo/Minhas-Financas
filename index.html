@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=107">
+<link rel="stylesheet" href="style.css?v=108">
 </head>
 <body>
 <header class="topo">
@@ -283,7 +283,7 @@
       <div id="lista-aba-nota" hidden>
       <div class="card">
         <div class="linha-titulo"><h2>🧾 Lançar nota avulsa</h2></div>
-        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, e escolha de onde sai: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”.</p>
+        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, informe o valor da sua parte (se a nota foi dividida) e como você pagou — pode ser mais de uma forma: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”.</p>
         <div class="grade-nota-chave">
           <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="notaav-colar" type="button">📋 Colar itens copiados</button></span></div>
@@ -295,24 +295,16 @@
           <label class="campo-lista"><span>Descrição / loja</span><input id="notaav-descricao" placeholder="Ex.: Mercado da esquina"></label>
           <label class="campo-lista"><span>Total dos itens (R$)</span><input id="notaav-total-itens" type="text" inputmode="decimal" placeholder="0,00"></label>
           <label class="campo-lista"><span>Desconto (R$)</span><input id="notaav-desconto" type="text" inputmode="decimal" placeholder="0,00"></label>
-          <label class="campo-lista"><span>Valor pago (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Valor pago da nota (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Valor da sua parte (R$)</span><input id="notaav-parte" type="text" inputmode="decimal" placeholder="Igual ao valor pago"></label>
           <label class="campo-lista"><span>Data da compra</span><input id="notaav-data" type="date"></label>
           <label class="campo-lista"><span>Categoria nas Finanças</span><select id="notaav-categoria"></select></label>
-          <label class="campo-lista"><span>De onde sai o abatimento</span><select id="notaav-forma">
-            <option value="debito">Débito</option><option value="pix">Pix</option>
-            <option value="beneficio">Sodexo / vale</option><option value="credito">Crédito</option>
-            <option value="dinheiro">Dinheiro</option><option value="outro">Outro</option>
-          </select></label>
-          <label class="campo-lista" id="notaav-conta-box"><span>Conta</span><select id="notaav-conta"></select></label>
-          <label class="campo-lista" id="notaav-bolso-box" hidden><span>Bolso do vale</span><select id="notaav-bolso">
-            <option value="refeicao">Refeição</option><option value="alimentacao">Alimentação</option>
-          </select></label>
-          <label class="campo-lista" id="notaav-cartao-box" hidden><span>Cartão de crédito</span><select id="notaav-cartao"></select></label>
-          <label class="campo-lista" id="notaav-parcelas-box" hidden><span>Parcelas</span><input id="notaav-parcelas" type="number" min="1" max="60" step="1" value="1" inputmode="numeric"></label>
-          <label class="campo-lista" id="notaav-valor-parcela-box" hidden><span>Valor de cada parcela (R$)</span><input id="notaav-valor-parcela" type="text" inputmode="decimal" placeholder="0,00"></label>
-          <label class="campo-lista" id="notaav-fatura-box" hidden><span>Primeira parcela na fatura de</span><input id="notaav-fatura" type="month"></label>
-          <p class="vazio" id="notaav-credito-ajuda" hidden>Compra no crédito não sai do saldo agora: entra nas faturas. O valor pago acima (total − desconto) é o total parcelado; a parcela é calculada e pode ser editada se tiver juros.</p>
         </div>
+        <p class="vazio">Nota dividida com alguém? Ponha em “Valor da sua parte” só o que você pagou — é só isso que abate nas suas contas. Abaixo, informe como pagou a sua parte: pode adicionar quantas formas precisar (parte no débito, parte no crédito parcelado, parte no Sodexo…), e a soma precisa fechar com a sua parte.</p>
+        <div class="linha-titulo"><h3>Como você pagou a sua parte</h3></div>
+        <div id="notaav-pagamentos"></div>
+        <p class="vazio codigo-status" id="notaav-pagamentos-resumo" aria-live="polite"></p>
+        <div class="acoes"><button class="btn sec" id="notaav-pagamento-adicionar" type="button">+ Adicionar forma de pagamento</button></div>
         <div class="acoes"><button class="btn" id="notaav-lancar" type="button">Lançar nota nas Finanças</button><button class="btn sec" id="notaav-limpar" type="button">Limpar</button></div>
         <h3>Notas já lançadas</h3>
         <div id="notaav-historico"></div>
@@ -327,7 +319,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 107 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 108 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -690,7 +682,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=107"></script>
-<script type="module" src="firebase.js?v=107"></script>
+<script src="app.js?v=108"></script>
+<script type="module" src="firebase.js?v=108"></script>
 </body>
 </html>
