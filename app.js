@@ -2707,10 +2707,14 @@ function parseTextoNotaSefaz(texto) {
   // Vale a estrategia que reconheceu mais itens (empate: a primeira).
   return candidatos.reduce((melhor, atual) => atual.length > melhor.length ? atual : melhor, []);
 }
-// v105: resumo da nota (total dos itens, desconto, acrescimo, valor pago).
-// O desconto vem do texto copiado/buscado ("Descontos R$ 5,00", "Desconto
-// -5,00") ou da diferenca entre total e "Valor a pagar". O que abate nas
-// Financas e SO o valor pago: total dos itens - desconto (+ acrescimo).
+// v105/v106: resumo da nota (total dos itens, desconto, acrescimo, valor
+// pago). O que abate nas Financas e SO o valor pago: total - desconto
+// (+ acrescimo). v106: a pagina/copia real da NFC-e SEFAZ-PR escreve os
+// totais como "Descontos R$: 6,08" / "Valor a pagar R$: 50,00" (dois-pontos
+// DEPOIS do R$), celulas HTML viram "Descontos R$ ; 6,08", o valor pode vir
+// na linha/celula seguinte, negativo, entre parenteses ou com %; desconto
+// pode vir item a item (soma), e sem linha de desconto ele sai da diferenca
+// para "Valor a pagar"/"Valor pago"/forma de pagamento (menos troco).
 function resumoNotaDeItens(itens, desconto, acrescimo) {
   const totalItens = totalItensLista(itens || []);
   const acr = arred2(Math.max(0, Number(acrescimo) || 0));
@@ -2720,30 +2724,121 @@ function resumoNotaDeItens(itens, desconto, acrescimo) {
 }
 function parseResumoNota(texto, itens) {
   const limpo = (/<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || ""))
-    .replace(/\u00a0/g, " ");
-  const num = "-?\\d{1,3}(?:\\.\\d{3})*,\\d+|-?\\d+\\.\\d+|-?\\d+";
-  const aposRotulo = rotulos => {
-    const re = new RegExp("(?:" + rotulos + ")\\s*:?\\s*(?:R\\$\\s*)?(" + num + ")", "i");
-    const m = limpo.match(re);
-    return m ? numeroNota(m[1]) : null;
+    .replace(/\u00a0/g, " ").replace(/\u2212/g, "-");
+  const num = "\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+\\.\\d+|\\d+";
+  // Separadores entre rotulo e valor na copia real: espacos/tabs/quebras,
+  // ":", ";", "|" (celulas), "R$" em qualquer posicao ("Descontos R$: 6,08",
+  // "Descontos: R$ 6,08", "Descontos R$ ; 6,08"), "(-)" e percentual
+  // ("Desconto 10%: -6,08"). Nao atravessa palavra: rotulo sem valor
+  // (ex.: cabecalho "Valor pago R$:" seguido da forma de pagamento) nao casa.
+  const sep = "(?:\\s|:|;|\\||\\(|\\)|R\\$|\\d+(?:[.,]\\d+)?\\s*%)*";
+  const valoresApos = rotulos => {
+    const re = new RegExp("(?:" + rotulos + ")" + sep + "(\\(?\\s*-?\\s*(?:" + num + ")\\s*\\)?)(?!\\s*%)", "gi");
+    const valores = [];
+    let m;
+    while ((m = re.exec(limpo)) !== null)
+      valores.push({ valor: Math.abs(numeroNota(m[1].replace(/[()\s]/g, ""))), indice: m.index });
+    return valores;
   };
-  const descontoInf = aposRotulo("descontos?|vl\\.?\\s*desconto|valor\\s+(?:do\\s+)?desconto");
-  const acrescimoInf = aposRotulo("acréscimos?|acrescimos?|vl\\.?\\s*acréscimo|valor\\s+(?:do\\s+)?acréscimo");
-  const pagarInf = aposRotulo("valor\\s+a\\s+pagar|total\\s+a\\s+pagar|valor\\s+pago|total\\s+pago");
-  const totalInf = aposRotulo("valor\\s+total|total\\s+geral|subtotal");
-  const totalItens = totalItensLista(itens || []) || (totalInf > 0 ? arred2(totalInf) : 0);
-  let desconto = descontoInf != null ? Math.abs(descontoInf) : null;
-  let acrescimo = acrescimoInf != null ? Math.abs(acrescimoInf) : null;
-  if (desconto == null && pagarInf != null && totalItens > pagarInf)
-    desconto = arred2(totalItens - pagarInf);
-  if (acrescimo == null && pagarInf != null && desconto != null
-      && pagarInf > totalItens - desconto + 0.004)
-    acrescimo = arred2(pagarInf - (totalItens - desconto));
-  const resumo = resumoNotaDeItens(itens || [], desconto || 0, acrescimo || 0);
-  if (!totalItens && totalInf > 0) resumo.totalItens = arred2(totalInf);
-  // Valor a pagar informado manda no pago (e o que saiu do bolso).
-  if (pagarInf != null && pagarInf >= 0) resumo.valorPago = arred2(pagarInf);
-  resumo.descontoInformado = descontoInf != null || (pagarInf != null && totalItens > pagarInf);
+  const primeiro = rotulos => { const v = valoresApos(rotulos); return v.length ? v[0].valor : null; };
+  const ultimo = rotulos => { const v = valoresApos(rotulos); return v.length ? v[v.length - 1].valor : null; };
+  const soma = rotulos => valoresApos(rotulos).reduce((s, v) => s + v.valor, 0);
+  // Desconto/acrescimo item a item: soma as ocorrencias; se a ultima for o
+  // total das anteriores (linha de total no singular, "valor economizado"
+  // repetindo o desconto), vale so ela, sem contar duas vezes.
+  const somaItens = rotulos => {
+    const valores = valoresApos(rotulos).map(v => v.valor).filter(v => v > 0);
+    if (valores.length >= 2) {
+      const anteriores = valores.slice(0, -1).reduce((s, v) => s + v, 0);
+      if (Math.abs(valores[valores.length - 1] - anteriores) <= 0.02)
+        return valores[valores.length - 1];
+    }
+    return valores.reduce((s, v) => s + v, 0);
+  };
+  // Desconto TOTAL da nota (plural/total) manda; sem ele, soma o desconto
+  // item a item ("Desconto: -1,50" embaixo de cada item) e variantes.
+  let descontoTotalInf = ultimo("descontos|total\\s+(?:de\\s+)?descontos?|desconto\\s+total|valor\\s+total\\s+(?:do\\s+)?desconto|vl\\.?\\s*total\\s+(?:do\\s+)?desconto");
+  const descontoItensInf = somaItens("desconto(?!s\\b)(?!\\s+total\\b)|vl\\.?\\s*desconto(?!\\s+total\\b)|valor\\s+(?:do\\s+)?desconto(?!\\s+total\\b)|abatimento|valor\\s+economizado|economia");
+  const acrescimoTotalInf = ultimo("acréscimos|acrescimos|total\\s+(?:de\\s+)?acréscimos?|acréscimo\\s+total|acrescimo\\s+total|valor\\s+total\\s+(?:do\\s+)?acréscimo");
+  const acrescimoItensInf = somaItens("acréscimo(?!s\\b)(?!\\s+total\\b)|acrescimo(?!s\\b)(?!\\s+total\\b)|vl\\.?\\s*acréscimo|valor\\s+(?:do\\s+)?acréscimo");
+  let totalInf = primeiro("valor\\s+total(?:\\s+(?:da\\s+nota|dos\\s+produtos|geral))?|total\\s+geral|total\\s+da\\s+nota|subtotal|valor\\s+dos\\s+produtos");
+  let pagarInf = primeiro("valor\\s+a\\s+pagar|total\\s+a\\s+pagar|valor\\s+l[ií]quido|total\\s+l[ií]quido|a\\s+pagar");
+  const pagoInf = primeiro("valor\\s+pago|total\\s+pago");
+  if (pagarInf == null) pagarInf = pagoInf;
+  const trocoInf = primeiro("troco") || 0;
+  // Forma de pagamento com valor menor que o total tambem revela o pago:
+  // soma as formas (Pix + cartao etc.) e tira o troco (dinheiro a maior).
+  const pagamentosInf = soma("dinheiro|cart[aã]o\\s+de\\s+cr[eé]dito|cart[aã]o\\s+de\\s+d[eé]bito|cart[aã]o\\s+cr[eé]dito|cart[aã]o\\s+d[eé]bito|pagamento\\s+instant[aâ]neo|\\bpix\\b|vale[- ]?(?:alimenta[cç][aã]o|refei[cç][aã]o|presente|combust[ií]vel)|cr[eé]dito\\s+loja|boleto|transfer[eê]ncia|dep[oó]sito|cheque");
+  const pagoPagamentos = pagamentosInf > 0 ? arred2(Math.max(0, pagamentosInf - trocoInf)) : null;
+  // Rotulos agrupados e valores agrupados depois (copia de divs flutuantes):
+  // "Valor total R$ / Descontos R$ / Valor a pagar R$ / 56,08 / 6,08 / 50,00".
+  // Sem isso, o ultimo rotulo capturaria o primeiro valor como se fosse dele.
+  let descontoAgrupado = null, pagarAgrupado = null, totalAgrupado = null;
+  {
+    const rotulos = [];
+    const reRot = /(valor\s+total|descontos?|valor\s+a\s+pagar|valor\s+pago)(?:\s|:|;|\||R\$)*/gi;
+    let mr;
+    while ((mr = reRot.exec(limpo)) !== null)
+      rotulos.push({ nome: mr[1].toLowerCase(), inicio: mr.index, fim: reRot.lastIndex });
+    // Agrupado de verdade: rotulos colados um no outro (sem valor entre
+    // eles), com desconto no meio, e os valores logo depois do ultimo.
+    // "Valor pago R$: Pix 20,00 Cartao 30,00" nao e agrupado: quem revela
+    // o pago ali e a soma das formas de pagamento.
+    const colados = rotulos.length >= 2
+      && rotulos.some(r => /desconto/.test(r.nome))
+      && rotulos.every((r, i) => i === 0
+        || /^[\s:;|]*$/.test(limpo.slice(rotulos[i - 1].fim, r.inicio)));
+    if (colados) {
+      const resto = limpo.slice(rotulos[rotulos.length - 1].fim);
+      const valores = (/^\s*-?\d/.test(resto)
+        ? (resto.match(new RegExp("-?(?:" + num + ")", "g")) || []) : [])
+        .map(v => Math.abs(numeroNota(v))).filter(v => v > 0);
+      if (valores.length >= rotulos.length) {
+        rotulos.forEach((r, i) => {
+          if (/desconto/.test(r.nome)) descontoAgrupado = valores[i];
+          else if (/pagar|pago/.test(r.nome)) pagarAgrupado = valores[i];
+          else totalAgrupado = valores[i];
+        });
+        if (descontoAgrupado != null) descontoTotalInf = descontoAgrupado;
+        if (totalAgrupado != null) totalInf = totalAgrupado;
+      }
+    }
+  }
+  if (pagarAgrupado != null) pagarInf = pagarAgrupado;
+  const totalItensCalc = totalItensLista(itens || []);
+  let desconto = descontoTotalInf != null ? descontoTotalInf
+    : (descontoItensInf > 0 ? arred2(descontoItensInf) : descontoAgrupado);
+  let acrescimo = acrescimoTotalInf != null ? acrescimoTotalInf
+    : (acrescimoItensInf > 0 ? arred2(acrescimoItensInf) : null);
+  // Total informado manda como base quando os itens somam outra coisa e a
+  // conta fecha com ele (ex.: preco do item ja liquido, total bruto no rodape).
+  let totalItens = totalItensCalc || (totalInf > 0 ? arred2(totalInf) : (totalAgrupado || 0));
+  if (totalItensCalc > 0 && totalInf > 0 && Math.abs(totalInf - totalItensCalc) > 0.02
+      && desconto != null && pagarInf != null
+      && Math.abs(totalInf - desconto + (acrescimo || 0) - pagarInf) <= 0.02)
+    totalItens = arred2(totalInf);
+  // Pago pelas formas de pagamento so vale se nao passar do total
+  // (dinheiro a maior sem troco nao vira desconto negativo).
+  if (pagarInf == null && pagoPagamentos != null && totalItens > 0
+      && pagoPagamentos <= totalItens + (acrescimo || 0) + 0.01)
+    pagarInf = pagoPagamentos;
+  // Reconcilia: com valor a pagar/pago conhecido, desconto e a diferenca
+  // (cobre desconto zerado no rotulo, ja embutido no preco e arredondamento),
+  // para total - desconto + acrescimo = pago sempre fechar nos campos.
+  if (pagarInf != null && totalItens > 0) {
+    const derivado = arred2(totalItens + (acrescimo || 0) - pagarInf);
+    if (derivado >= 0) desconto = derivado;
+    else if (desconto == null) { acrescimo = arred2(-derivado); desconto = 0; }
+  }
+  if (desconto == null) desconto = 0;
+  if (acrescimo == null) acrescimo = 0;
+  const resumo = resumoNotaDeItens(itens || [], desconto, acrescimo);
+  resumo.totalItens = arred2(totalItens);
+  resumo.desconto = arred2(Math.min(desconto, totalItens + acrescimo));
+  resumo.valorPago = pagarInf != null && pagarInf >= 0 ? arred2(pagarInf)
+    : arred2(Math.max(0, totalItens - resumo.desconto + acrescimo));
+  resumo.descontoInformado = descontoTotalInf != null || descontoItensInf > 0
+    || descontoAgrupado != null || resumo.desconto > 0.004;
   resumo.valorPagoInformado = pagarInf != null;
   return resumo;
 }
