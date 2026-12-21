@@ -2129,7 +2129,28 @@ function listaComprasDados() {
   if (!window.fb.listaDados || typeof window.fb.listaDados !== "object")
     window.fb.listaDados = { listas: [] };
   if (!Array.isArray(window.fb.listaDados.listas)) window.fb.listaDados.listas = [];
+  // v93: código→nome aprendido, compartilhado no espaço (Lucas e Emily reaproveitam)
+  if (!window.fb.listaDados.produtosAprendidos || typeof window.fb.listaDados.produtosAprendidos !== "object")
+    window.fb.listaDados.produtosAprendidos = {};
   return window.fb.listaDados;
+}
+function produtoAprendidoCompartilhado(codigo) {
+  codigo = soDigitos(codigo);
+  const mapa = listaComprasDados().produtosAprendidos;
+  if (mapa[codigo]) return mapa[codigo];
+  // Aproveita também itens já registrados em qualquer lista do espaço.
+  for (const l of listasCompras())
+    for (const i of (l.itens || []))
+      if (soDigitos(i.codigo) === codigo && i.nome && !String(i.nome).startsWith("Produto ")) return i.nome;
+  return "";
+}
+function aprenderProdutoCompartilhado(codigo, nome) {
+  codigo = soDigitos(codigo); nome = String(nome || "").trim();
+  if (!codigo || !nome || nome.startsWith("Produto ")) return;
+  const mapa = listaComprasDados().produtosAprendidos;
+  if (mapa[codigo] === nome) return;
+  mapa[codigo] = nome;
+  if (podeEditarSecao("lista")) salvarListaCompras();
 }
 const listasCompras = () => listaComprasDados().listas;
 let listaAtualId = "";
@@ -2236,6 +2257,14 @@ function renderListaCompras() {
     ["Falta pegar", dinheiro(arred2(total - pegos), "BRL"), "pelo preço de prateleira"]
   ]).map(([rotulo, valor, detalhe]) =>
     `<div class="resumo"><span class="rotulo">${rotulo}</span><span class="valor">${valor}</span><span class="detalhe">${detalhe}</span></div>`).join("");
+  // Barra fixa de total (v93): valor final sempre visível enquanto bipa.
+  if ($("lista-total-fixo-valor")) {
+    $("lista-total-fixo-rotulo").textContent = avulsa ? "Total da compra" : "Total da lista";
+    $("lista-total-fixo-valor").textContent = dinheiro(avulsa ? pegos : total, "BRL");
+    $("lista-total-fixo-detalhe").textContent = avulsa
+      ? unidadesCarrinho + " un. no carrinho · " + qtdPegos + " produto(s)"
+      : "já peguei " + dinheiro(pegos, "BRL") + " · falta " + dinheiro(arred2(total - pegos), "BRL");
+  }
   if (!itemEditandoId && $("lista-item-titulo"))
     $("lista-item-titulo").textContent = avulsa ? "Registrar produto que pegou" : "Adicionar item";
   if ($("item-ajuda")) $("item-ajuda").textContent = avulsa
@@ -2478,8 +2507,15 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
 const BASES_PRODUTO = [
   { nome: "Open Food Facts", url: "https://world.openfoodfacts.org/api/v2/product/" },
   { nome: "Open Beauty Facts", url: "https://world.openbeautyfacts.org/api/v2/product/" },
-  { nome: "Open Products Facts", url: "https://world.openproductsfacts.org/api/v2/product/" }
+  { nome: "Open Products Facts", url: "https://world.openproductsfacts.org/api/v2/product/" },
+  { nome: "Open Pet Food Facts", url: "https://world.openpetfoodfacts.org/api/v2/product/" }
 ];
+// v93, fontes testadas em 20/12/2026 com EAN brasileiro e Origin do GitHub Pages:
+// só as bases Open* Facts respondem com CORS liberado e sem chave. UPCitemdb trial
+// devolve CORS só p/ o próprio domínio (e 429), OpenGTINdb e Barcode Lookup sem
+// CORS/chave, Cosmos e ean-search exigem token (não vai token no código público).
+// O Menor Preço usa a base da SEFAZ-PR, sem API pública equivalente: produto fora
+// das bases públicas cai no manual uma vez e fica aprendido p/ todo o espaço.
 const cacheProdutos = new Map();
 let ultimoNomeAutomatico = "";
 try {
@@ -2489,6 +2525,7 @@ try {
 function guardarProdutoNoCache(codigo, nome) {
   if (!codigo || !nome) return;
   cacheProdutos.set(codigo, nome);
+  aprenderProdutoCompartilhado(codigo, nome);
   try {
     if (typeof localStorage !== "undefined")
       localStorage.setItem("cache-produtos-ean", JSON.stringify(Object.fromEntries(cacheProdutos)));
@@ -2509,6 +2546,8 @@ function montarNomeProduto(json) {
 async function consultarProdutoPorCodigo(codigo, fetchFn) {
   codigo = soDigitos(codigo);
   if (codigo.length < 8) return null;
+  const aprendido = produtoAprendidoCompartilhado(codigo);
+  if (aprendido) { cacheProdutos.set(codigo, aprendido); return { nome: aprendido, fonte: "aprendido" }; }
   if (cacheProdutos.has(codigo)) {
     const nome = cacheProdutos.get(codigo);
     return nome ? { nome, fonte: "cache" } : null;
@@ -2551,7 +2590,7 @@ async function buscarProdutoDoCodigo(codigo, fetchFn) {
     definirStatusCodigo("Produto identificado: " + achado.nome + ". Confira, informe preço e quantidade.", "ok");
     if ($("item-preco") && $("item-preco").focus) $("item-preco").focus();
   } else {
-    definirStatusCodigo("Não achei esse código na base pública. Digite o nome do produto manualmente — preço e quantidade são com você.", "erro");
+    definirStatusCodigo("Não achei esse código nas bases públicas (o Menor Preço usa a base da SEFAZ, sem consulta pública). Digite o nome uma vez: fica salvo para você e para quem compartilha a lista.", "erro");
     if (campoNome && campoNome.focus) campoNome.focus();
   }
   return achado;
@@ -2576,6 +2615,35 @@ function bipLeitura() {
     osc.start(); osc.stop(ctx.currentTime + 0.12);
   } catch (e) { /* bip é opcional */ }
 }
+function pontuarCameraTraseira(rotulo) {
+  const r = String(rotulo || "").toLowerCase();
+  let pontos = 0;
+  if (/back|rear|environment|traseira|trás|tras/.test(r)) pontos += 10;
+  if (/front|user|frontal|selfie/.test(r)) pontos -= 20;
+  if (/ultra|0[.,][56]|wide|grande.?angular/.test(r)) pontos -= 15; // lente 0.6x: imagem longe
+  if (/main|principal|tele|zoom/.test(r)) pontos += 5;
+  return pontos;
+}
+function escolherCameraTraseira(dispositivos) {
+  const cams = (dispositivos || []).filter(d => d && d.kind === "videoinput" && d.deviceId);
+  if (!cams.length) return null;
+  const ordenadas = [...cams].sort((a, b) => pontuarCameraTraseira(b.label) - pontuarCameraTraseira(a.label));
+  // Só fixa deviceId quando o rótulo diz algo; sem rótulo, facingMode decide.
+  return pontuarCameraTraseira(ordenadas[0].label) > 0 ? ordenadas[0] : null;
+}
+async function ajustarZoomCamera(stream) {
+  try {
+    const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+    if (!track || !track.getCapabilities || !track.applyConstraints) return;
+    const caps = track.getCapabilities() || {};
+    const avancado = {};
+    if (caps.zoom && caps.zoom.max > 1)
+      avancado.zoom = Math.min(caps.zoom.max, Math.max(1.5, Math.min(2, caps.zoom.max)));
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous"))
+      avancado.focusMode = "continuous";
+    if (Object.keys(avancado).length) await track.applyConstraints({ advanced: [avancado] });
+  } catch (e) { /* zoom/foco são melhoria, nunca travam a leitura */ }
+}
 async function abrirCameraCodigo() {
   const status = $("camera-status"), dlg = $("dlg-camera");
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -2585,7 +2653,21 @@ async function abrirCameraCodigo() {
   try {
     if (dlg && dlg.showModal) dlg.showModal();
     if (status) status.textContent = "Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.";
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    // v93: evita a lente ultra-wide (0.6x, imagem longe): câmera traseira
+    // principal quando identificável, resolução maior e zoom aplicado depois.
+    let restricoesVideo = { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+    try {
+      if (navigator.mediaDevices.enumerateDevices) {
+        const escolhida = escolherCameraTraseira(await navigator.mediaDevices.enumerateDevices());
+        if (escolhida) restricoesVideo = { ...restricoesVideo, deviceId: { exact: escolhida.deviceId } };
+      }
+    } catch (e) { /* sem lista de câmeras: facingMode resolve */ }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: restricoesVideo });
+    } catch (e) {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    }
+    await ajustarZoomCamera(cameraStream);
     const video = $("camera-video");
     video.srcObject = cameraStream;
     await video.play();
@@ -2618,7 +2700,7 @@ $("exportar").onclick = () => {
     exportadoEm: new Date().toISOString(),
     contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
     transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {},
-    painel: dados().painel || {}, casa: dados().casa || [], listasCompras: listaComprasDados().listas
+    painel: dados().painel || {}, casa: dados().casa || [], listasCompras: listaComprasDados().listas, produtosAprendidos: listaComprasDados().produtosAprendidos
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

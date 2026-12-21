@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=92">
+<link rel="stylesheet" href="style.css?v=93">
 </head>
 <body>
 <header class="topo">
@@ -242,11 +242,16 @@
         <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
         <div id="nota-resultado"></div>
       </div>
+      <div id="lista-total-fixo" class="lista-total-fixo" aria-live="polite">
+        <span class="total-fixo-rotulo" id="lista-total-fixo-rotulo">Total da compra</span>
+        <span class="total-fixo-detalhe" id="lista-total-fixo-detalhe"></span>
+        <strong class="total-fixo-valor" id="lista-total-fixo-valor">R$ 0,00</strong>
+      </div>
     </section>
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 92 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 93 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -609,7 +614,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=92"></script>
-<script type="module" src="firebase.js?v=92"></script>
+<script src="app.js?v=93"></script>
+<script type="module" src="firebase.js?v=93"></script>
 </body>
 </html>
