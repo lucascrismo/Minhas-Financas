@@ -2028,8 +2028,8 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-itens", "nota-limpar",
-     "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-limpar",
+     "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
      "notaav-categoria", "notaav-forma", "notaav-conta", "notaav-bolso", "notaav-cartao", "notaav-fatura", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
@@ -2200,6 +2200,32 @@ function extrairChaveNFCe(texto) {
   const m = digitos.match(/\d{44}/);
   return m ? m[0] : "";
 }
+// v101: o campo da nota mostra SO a chave de 44 digitos. A URL completa do
+// QR (fazenda.pr.gov.br/...?p=CHAVE|2|1|1|HASH) fica guardada internamente,
+// por campo, porque e ela que "Abrir nota oficial" e a busca na SEFAZ usam.
+const urlsNotaQR = { "nota-chave": "", "notaav-chave": "" };
+function guardarUrlNotaQR(campoId, texto) {
+  const bruto = String(texto || "").trim();
+  if (!campoId || !/fazenda\.pr\.gov\.br/i.test(bruto) || !extrairChaveNFCe(bruto)) return "";
+  urlsNotaQR[campoId] = bruto.replace(/^http:/i, "https:");
+  return urlsNotaQR[campoId];
+}
+function urlNotaQRGuardada(campo) {
+  if (!campo) return "";
+  const url = urlsNotaQR[campo.id] || "";
+  // So vale se for da mesma nota que esta no campo (trocar a chave invalida).
+  return url && extrairChaveNFCe(url) === extrairChaveNFCe(campo.value) ? url : "";
+}
+// Colar/ler a URL do QR vira so a chave no campo; a URL fica guardada acima.
+function normalizarCampoChaveNota(campo) {
+  if (!campo) return "";
+  const texto = String(campo.value || "").trim();
+  const chave = extrairChaveNFCe(texto);
+  if (!chave) return "";
+  guardarUrlNotaQR(campo.id, texto);
+  if (texto !== chave) campo.value = chave;
+  return chave;
+}
 // Itens da nota colados: "nome; quantidade; preço unitário; código" por linha.
 // Aceita ; | ou tab como separador e vírgula brasileira nos números.
 function parseItensNota(texto) {
@@ -2323,7 +2349,11 @@ function renderListaCompras() {
         }).join("");
   const nota = atual && atual.nota ? atual.nota : { chave: "", itens: [] };
   const campoChave = $("nota-chave"), campoItens = $("nota-itens");
-  if (campoChave && document.activeElement !== campoChave) campoChave.value = nota.chave || "";
+  if (nota.url && extrairChaveNFCe(nota.url) === extrairChaveNFCe(nota.chave))
+    guardarUrlNotaQR("nota-chave", nota.url);
+  else if (urlsNotaQR["nota-chave"] && extrairChaveNFCe(urlsNotaQR["nota-chave"]) !== extrairChaveNFCe(nota.chave)
+      && document.activeElement !== campoChave) urlsNotaQR["nota-chave"] = "";
+  if (campoChave && document.activeElement !== campoChave) campoChave.value = extrairChaveNFCe(nota.chave) || "";
   if (campoItens && document.activeElement !== campoItens)
     campoItens.value = Array.isArray(nota.itens)
       ? nota.itens.map(i => [i.nome, String(i.qtd).replace(".", ","), String(i.preco).replace(".", ","), i.codigo || ""].join("; ")).join("\n") : "";
@@ -2338,6 +2368,7 @@ function renderListaCompras() {
 function atualizarStatusChave() {
   const campo = $("nota-chave"), status = $("nota-chave-status");
   if (!campo || !status) return;
+  normalizarCampoChaveNota(campo);
   const texto = campo.value.trim();
   if (!texto) { status.textContent = ""; return; }
   const chave = extrairChaveNFCe(texto);
@@ -2411,15 +2442,42 @@ function renderComparacaoNota(resultado) {
     ${linhas}${fora}`;
 }
 
-// ---- SEFAZ / NFC-e (v99) ----
-// Investigado em 21/12/2026: a consulta completa da SEFAZ-PR pede chave +
-// texto da imagem (captcha) e ambiente; o QR Code aponta para
-// fazenda.pr.gov.br/nfce/qrcode?p=CHAVE|2|1|1|HASH (http, sem CORS
-// conhecido). De uma pagina https (GitHub Pages) o navegador tende a barrar
-// a leitura automatica (CORS/mixed content/captcha) e a API/WebService
-// oficial exige certificado. Entao: tenta buscar e interpretar a pagina da
-// nota; se barrar, abre a nota oficial em nova aba e a pessoa cola os itens
-// (o campo tambem entende o texto da pagina colado). Sem promessa falsa.
+// ---- SEFAZ / NFC-e (v99, busca automatica v102) ----
+// O QR Code da NFC-e NAO carrega os itens: so a URL de consulta da SEFAZ
+// com chave|versao|ambiente|idCSC|hash (contingencia offline soma data,
+// valor e digest, ainda sem itens). Os itens ficam no XML/pagina da SEFAZ,
+// entao consultar la e obrigatorio para preencher automaticamente.
+// Evidencia de 21/12/2026 (requisicoes reais, Origin do GitHub Pages):
+// - GET na URL do QR responde 200 com a pagina da nota, SEM captcha (o hash
+//   valida) e SEM Access-Control-Allow-Origin: o navegador barra a leitura
+//   direta de outro site (CORS). So a chave, sem hash, cai na consulta
+//   completa com captcha. API/WebService oficial exige certificado.
+// - Proxies CORS publicos testados: allorigins 522, codetabs 521,
+//   corsproxy.io/cors.lol 401, jina/cors.eu.org/test.cors.workers.dev 429,
+//   corsfix 403; corsproxy.link respondeu 200 com ACAO * e a pagina da
+//   SEFAZ. Ou seja: automatico so via intermediario (ou backend proprio).
+// Privacidade: o intermediario ve o link completo da nota e pode ver itens
+// e CPF se houver. Por isso so usa com autorizacao explicita da pessoa
+// (confirmacao na primeira vez, guardada neste aparelho). Sem autorizar,
+// o caminho e abrir a nota oficial, copiar e "Colar itens copiados".
+const PROXIES_SEFAZ = [
+  { nome: "corsproxy.link", montar: url => "https://corsproxy.link/?" + encodeURIComponent(url) },
+  { nome: "allorigins.win", montar: url => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url) }
+];
+function proxySefazAutorizado() {
+  try { return typeof localStorage !== "undefined" && localStorage.getItem("sefaz-proxy-autorizado") === "1"; }
+  catch (e) { return false; }
+}
+function autorizarProxySefaz() {
+  if (proxySefazAutorizado()) return true;
+  const ok = typeof confirm !== "undefined" && confirm(
+    "A SEFAZ bloqueia a leitura direta dos itens por este site.\n\n" +
+    "Para buscar automaticamente, o link da nota precisa passar por um serviço intermediário público (corsproxy.link). " +
+    "Ele verá o link da nota e poderá ver os itens e o CPF, se a nota tiver.\n\n" +
+    "Autorizar a busca automática por esse intermediário? (fica autorizado neste aparelho; sem autorizar, você pode abrir a nota oficial, copiar os itens e colar aqui)");
+  if (ok) { try { if (typeof localStorage !== "undefined") localStorage.setItem("sefaz-proxy-autorizado", "1"); } catch (e) {} }
+  return !!ok;
+}
 function urlOficialNota(texto) {
   const bruto = String(texto || "").trim();
   if (/fazenda\.pr\.gov\.br/i.test(bruto)) return bruto.replace(/^http:/i, "https:");
@@ -2435,67 +2493,125 @@ function textoDaPaginaNota(html) {
     .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/[ \t]+/g, " ");
 }
 // Interpreta o texto da pagina DANFE NFC-e colado/buscado. Formatos comuns:
-// "NOME (codigo) Qtd.: 1 UN: UN Vl. Unit.: 24,99 Vl. Total 24,99" e linhas
-// de tabela "nome ; qtd ; unidade ; preco unitario ; total".
+// "NOME (codigo) Qtd.: 1 UN: UN Vl. Unit.: 24,99 Vl. Total 24,99", o mesmo
+// sem o codigo entre parenteses, e linhas de tabela com celulas separadas
+// por ";" (codigo ; nome ; qtd ; unidade ; vl unitario ; vl total, ou
+// nome ; qtd ; unidade ; vl unitario ; vl total).
 function parseTextoNotaSefaz(texto) {
   const limpo = /<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || "");
   const itens = [];
-  const reDanfe = /([^\n;]{3,}?)\s*\((\d{4,14})\)\s*Qtd\.?:?\s*([\d.,]+)\s*(?:UN|Un\.?|unidade)?[^0-9\n]*Vl\.?\s*Unit\.?:?\s*([\d.,]+)/gi;
+  const reDanfe = /([^\n;]{3,}?)(?:\s*\((\d{4,14})\))?\s*Qtd\.?:?\s*([\d.,]+)\s*(?:UN|Un\.?|unidade)?[^0-9\n]*Vl\.?\s*Unit\.?:?\s*([\d.,]+)/gi;
   let m;
   while ((m = reDanfe.exec(limpo)) !== null) {
     const nome = m[1].replace(/\s+/g, " ").trim();
     if (!nome || /total|desconto|pagamento/i.test(nome)) continue;
-    itens.push({ id: uid(), nome, qtd: parseValorBR(m[3]) || 1, preco: parseValorBR(m[4]), codigo: soDigitos(m[2]) });
+    itens.push({ id: uid(), nome, qtd: parseValorBR(m[3]) || 1, preco: parseValorBR(m[4]), codigo: soDigitos(m[2] || "") });
   }
   if (itens.length) return itens;
   limpo.split(/\r?\n/).forEach(linha => {
     const partes = linha.split(/[;|\t]/).map(x => x.trim()).filter(Boolean);
     if (partes.length < 4) return;
-    const nums = partes.slice(1).map(parseValorBR);
-    const qtd = nums[0], preco = nums.find((v, i) => i > 0 && v > 0);
-    if (partes[0].length >= 3 && qtd > 0 && preco > 0 && !/total|desconto|qtd|quantidade/i.test(partes[0]))
-      itens.push({ id: uid(), nome: partes[0], qtd, preco, codigo: "" });
+    // Nome = celula de texto mais longa que nao e rotulo/unidade.
+    const idxNome = partes.reduce((melhor, parte, i) =>
+      (/[a-zA-Z]{3,}/.test(parte) && !/^(un|kg|lt|ml|g|unidade|qtd|quantidade|total|desconto)$/i.test(parte)
+        && parte.length > (partes[melhor] || "").length) ? i : melhor, -1);
+    if (idxNome < 0 || /total|desconto|quantidade|descricao/i.test(partes[idxNome])) return;
+    const numsDepois = partes.slice(idxNome + 1).map(parseValorBR).filter(v => v > 0);
+    if (numsDepois.length < 2) return;
+    const qtd = numsDepois[0], preco = numsDepois[1];
+    const codigo = idxNome > 0 ? soDigitos(partes[idxNome - 1]) : "";
+    itens.push({ id: uid(), nome: partes[idxNome], qtd, preco, codigo: codigo.length >= 4 ? codigo : "" });
   });
   return itens;
 }
-async function buscarItensSefaz(texto, fetchFn) {
+async function tentarPaginaNota(buscar, url) {
+  let resp;
+  try {
+    if (typeof AbortController !== "undefined") {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      try { resp = await buscar(url, { signal: ctrl.signal }); } finally { clearTimeout(timer); }
+    } else resp = await buscar(url);
+  } catch (e) { return { ok: false, motivo: "bloqueado-navegador", itens: [] }; }
+  if (!resp || !resp.ok) return { ok: false, motivo: "http-" + (resp ? resp.status : "?"), itens: [] };
+  const itens = parseTextoNotaSefaz(await resp.text());
+  return itens.length ? { ok: true, itens } : { ok: false, motivo: "sem-itens-na-pagina", itens: [] };
+}
+// opcoes.autorizarProxy: boolean ou funcao (so chamada se a leitura direta
+// falhar). Sem autorizacao, NUNCA manda o link da nota a terceiro.
+async function buscarItensSefaz(texto, fetchFn, opcoes) {
   const url = urlOficialNota(texto);
   const chave = extrairChaveNFCe(texto);
   if (!chave) return { ok: false, motivo: "sem-chave", itens: [] };
   if (!/nfce\/qrcode/i.test(url)) return { ok: false, motivo: "so-chave-captcha", itens: [], url };
   const buscar = fetchFn || (typeof fetch !== "undefined" ? fetch : null);
   if (!buscar) return { ok: false, motivo: "sem-fetch", itens: [], url };
-  try {
-    const resp = await buscar(url);
-    if (!resp || !resp.ok) return { ok: false, motivo: "http-" + (resp ? resp.status : "?"), itens: [], url };
-    const itens = parseTextoNotaSefaz(await resp.text());
-    return itens.length ? { ok: true, itens, url } : { ok: false, motivo: "sem-itens-na-pagina", itens: [], url };
-  } catch (e) { // CORS/mixed content/rede: o navegador barra aqui
-    return { ok: false, motivo: "bloqueado-navegador", itens: [], url };
+  const direto = await tentarPaginaNota(buscar, url);
+  if (direto.ok) return { ...direto, url, via: "direto" };
+  const autorizar = opcoes && opcoes.autorizarProxy;
+  const autorizado = typeof autorizar === "function" ? autorizar() : !!autorizar;
+  if (!autorizado) return { ...direto, url, precisaAutorizarProxy: true };
+  for (const proxy of PROXIES_SEFAZ) {
+    const r = await tentarPaginaNota(buscar, proxy.montar(url));
+    if (r.ok) return { ...r, url, via: "proxy " + proxy.nome };
   }
+  return { ok: false, motivo: "proxy-nao-respondeu", itens: [], url };
 }
 const itensParaTextoNota = itens => (itens || [])
   .map(i => [i.nome, String(i.qtd).replace(".", ","), String(i.preco).replace(".", ","), i.codigo || ""].join("; ")).join("\n");
 // contexto: { campoChave, campoItens, status, aoPreencher(itens) }
-async function sincronizarItensSefaz(ctx, fetchFn) {
-  const texto = ctx.campoChave ? ctx.campoChave.value : "";
+async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
+  if (ctx.campoChave) normalizarCampoChaveNota(ctx.campoChave);
+  const texto = ctx.campoChave ? (urlNotaQRGuardada(ctx.campoChave) || ctx.campoChave.value) : "";
   if (!extrairChaveNFCe(texto)) {
     if (ctx.status) ctx.status.textContent = "Leia o QR Code ou cole a chave de 44 dígitos primeiro.";
     return { ok: false, motivo: "sem-chave", itens: [] };
   }
+  if (!/nfce\/qrcode/i.test(urlOficialNota(texto))) {
+    if (ctx.status) ctx.status.textContent = "Só com a chave, a SEFAZ pede captcha: leia o QR Code da nota para buscar automaticamente, ou abra a nota oficial, copie os itens e toque em “Colar itens copiados”.";
+    return { ok: false, motivo: "so-chave-captcha", itens: [] };
+  }
   if (ctx.status) ctx.status.textContent = "Buscando os itens da nota na SEFAZ…";
-  const r = await buscarItensSefaz(texto, fetchFn);
+  const r = await buscarItensSefaz(texto, fetchFn,
+    { autorizarProxy: (opcoes && opcoes.autorizarProxy) || (() => autorizarProxySefaz()) });
   if (r.ok) {
     if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(r.itens);
-    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns), total " + dinheiro(totalItensLista(r.itens), "BRL") + ".";
+    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns), total " + dinheiro(totalItensLista(r.itens), "BRL") + ". Confira antes de comparar/lançar.";
     if (ctx.aoPreencher) ctx.aoPreencher(r.itens);
   } else if (ctx.status) {
-    ctx.status.textContent = "A SEFAZ não liberou a leitura automática aqui (captcha/bloqueio do navegador). Toque em “Abrir nota oficial”, copie os itens e cole no campo abaixo.";
+    ctx.status.textContent = r.precisaAutorizarProxy
+      ? "Busca automática não autorizada. Toque em “Abrir nota oficial”, copie os itens e toque em “Colar itens copiados” — ou toque em Buscar de novo e autorize o intermediário."
+      : "Não consegui buscar os itens agora (a SEFAZ/intermediário não respondeu). Toque em “Abrir nota oficial”, copie os itens e toque em “Colar itens copiados”.";
   }
   return r;
 }
-function abrirNotaOficial(texto) {
-  const url = urlOficialNota(texto);
+// Um toque: le o que foi copiado da nota oficial e ja interpreta os itens.
+async function colarItensCopiados(ctx, lerClipboard) {
+  const ler = lerClipboard || (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.readText
+    ? () => navigator.clipboard.readText() : null);
+  if (!ler) {
+    if (ctx.status) ctx.status.textContent = "Este navegador não liberou colar com um toque: cole o texto da nota no campo de itens abaixo.";
+    if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
+    return { ok: false, motivo: "sem-clipboard", itens: [] };
+  }
+  let texto = "";
+  try { texto = await ler(); } catch (e) {
+    if (ctx.status) ctx.status.textContent = "Não consegui ler o que foi copiado: cole o texto da nota no campo de itens abaixo.";
+    return { ok: false, motivo: "clipboard-negado", itens: [] };
+  }
+  const itens = parseItensNota(texto);
+  if (!itens.length) {
+    if (ctx.status) ctx.status.textContent = "Não achei itens no texto copiado. Na nota oficial, copie a parte dos itens e toque de novo.";
+    return { ok: false, motivo: "sem-itens-colados", itens: [] };
+  }
+  if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(itens);
+  if (ctx.status) ctx.status.textContent = "Itens colados e interpretados: " + itens.length + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ".";
+  if (ctx.aoPreencher) ctx.aoPreencher(itens);
+  return { ok: true, itens };
+}
+function abrirNotaOficial(texto, campo) {
+  if (campo) normalizarCampoChaveNota(campo);
+  const url = urlOficialNota((campo && urlNotaQRGuardada(campo)) || texto);
   if (!url) { alert("Leia o QR Code ou cole a chave da nota primeiro."); return ""; }
   if (typeof window !== "undefined" && window.open) window.open(url, "_blank", "noopener");
   return url;
@@ -2594,7 +2710,7 @@ function preencherTotalNotaAvulsa(itens) {
   return total;
 }
 function lancarNotaAvulsa() {
-  const chave = extrairChaveNFCe($("notaav-chave").value);
+  const chave = normalizarCampoChaveNota($("notaav-chave"));
   const itens = parseItensNota($("notaav-itens").value);
   let valor = parseValorBR($("notaav-valor").value);
   if (!(valor > 0)) valor = totalItensLista(itens);
@@ -2779,13 +2895,13 @@ if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   const itensNota = parseItensNota($("nota-itens").value);
   const resultado = compararNota(atual ? (ehCompraAvulsa(atual) ? (atual.itens || []).filter(i => i.pego) : atual.itens) : [], itensNota);
   if (atual && podeEditarSecao("lista")) {
-    atual.nota = { chave: extrairChaveNFCe($("nota-chave").value), itens: itensNota, conferidaEm: Date.now() };
+    atual.nota = { chave: normalizarCampoChaveNota($("nota-chave")), url: urlNotaQRGuardada($("nota-chave")), itens: itensNota, conferidaEm: Date.now() };
     salvarListaCompras();
   }
   renderComparacaoNota(resultado);
 };
 if ($("nota-limpar")) $("nota-limpar").onclick = () => {
-  $("nota-chave").value = ""; $("nota-itens").value = "";
+  $("nota-chave").value = ""; $("nota-itens").value = ""; urlsNotaQR["nota-chave"] = "";
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
   const atual = listaAtual();
   if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
@@ -2795,17 +2911,26 @@ if ($("lista-aba-btn-listas")) $("lista-aba-btn-listas").onclick = () => mostrar
 if ($("lista-aba-btn-nota")) $("lista-aba-btn-nota").onclick = () => mostrarAbaLista("nota");
 if ($("nota-sefaz")) $("nota-sefaz").onclick = () => sincronizarItensSefaz(
   { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
-if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value);
+if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value, $("nota-chave"));
+if ($("nota-colar")) $("nota-colar").onclick = () => colarItensCopiados(
+  { campoItens: $("nota-itens"), status: $("nota-chave-status") });
 if ($("notaav-sefaz")) $("notaav-sefaz").onclick = () => sincronizarItensSefaz(
   { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"),
     aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
-if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value);
+if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value, $("notaav-chave"));
+if ($("notaav-colar")) $("notaav-colar").onclick = () => colarItensCopiados(
+  { campoItens: $("notaav-itens"), status: $("notaav-status"), aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+if ($("notaav-chave")) $("notaav-chave").oninput = () => {
+  const chave = normalizarCampoChaveNota($("notaav-chave"));
+  if (chave) statusNotaAvulsa("Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo.");
+};
 if ($("notaav-forma")) $("notaav-forma").onchange = ajustarFormaNotaAvulsa;
 if ($("notaav-cartao")) $("notaav-cartao").onchange = () => { if ($("notaav-fatura")) $("notaav-fatura").value = ""; ajustarFormaNotaAvulsa(); };
 if ($("notaav-itens")) $("notaav-itens").onchange = () => preencherTotalNotaAvulsa();
 if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
   ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor"].forEach(id => { if ($(id)) $(id).value = ""; });
+  urlsNotaQR["notaav-chave"] = "";
   statusNotaAvulsa("");
 };
 // Identificação automática do produto pelo código (EAN).
@@ -2956,13 +3081,14 @@ function aplicarLeituraNotaQR(texto, destino) {
   const bruto = String(texto || "").trim();
   const chave = extrairChaveNFCe(bruto);
   if (!chave) return false; // QR/codigo sem chave da NFC-e: continua tentando
-  // Guarda o conteudo lido (URL do QR) e ja tenta buscar os itens na SEFAZ.
+  // Campo mostra so a chave de 44 digitos; a URL do QR fica guardada
+  // internamente (urlsNotaQR) p/ abrir a nota oficial e buscar na SEFAZ.
   if (destino === "avulsa") {
-    if ($("notaav-chave")) $("notaav-chave").value = bruto;
+    if ($("notaav-chave")) { $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
     sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
       status: $("notaav-status"), aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
   } else {
-    if ($("nota-chave")) $("nota-chave").value = bruto;
+    if ($("nota-chave")) { $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
     atualizarStatusChave();
     sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
   }
