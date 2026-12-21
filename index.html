@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=90">
+<link rel="stylesheet" href="style.css?v=91">
 </head>
 <body>
 <header class="topo">
@@ -217,7 +217,7 @@
           <label class="campo-lista"><span>Lista atual</span><select id="lista-atual"></select></label>
           <label class="campo-lista"><span>Nome da nova lista</span><input id="lista-nova-nome" placeholder="Ex.: Mercado da semana"></label>
           <label class="campo-lista"><span>Mercado (opcional)</span><input id="lista-mercado" placeholder="Ex.: Muffato, Sam's Club"></label>
-          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn" id="lista-criar" type="button">+ Nova lista</button><button class="btn perigo" id="lista-excluir" type="button">Excluir lista</button></span></div>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn" id="lista-avulsa" type="button">🛒 Compra avulsa</button><button class="btn sec" id="lista-criar" type="button">+ Nova lista</button><button class="btn perigo" id="lista-excluir" type="button">Excluir lista</button></span></div>
         </div>
         <div class="cards lista-totais" id="lista-totais"></div>
         <h3 id="lista-item-titulo">Adicionar item</h3>
@@ -228,7 +228,7 @@
           <label class="campo-lista"><span>Código de barras</span><input id="item-codigo" inputmode="numeric" placeholder="Digite ou leia com a câmera"></label>
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="item-camera" type="button">📷 Ler código</button><button class="btn" id="item-salvar" type="button">Adicionar</button><button class="btn sec" id="item-cancelar-edicao" type="button" hidden>Cancelar edição</button></span></div>
         </div>
-        <p class="vazio" id="item-ajuda">Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.</p>
+        <p class="vazio" id="item-ajuda">Sem lista pronta? Toque em “Compra avulsa” e registre cada produto ao pegar. Com lista, informe o preço da prateleira e marque a caixinha ao pegar.</p>
         <div id="lista-itens"></div>
       </div>
 
@@ -245,7 +245,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 90 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 91 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -600,7 +600,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=90"></script>
-<script type="module" src="firebase.js?v=90"></script>
+<script src="app.js?v=91"></script>
+<script type="module" src="firebase.js?v=91"></script>
 </body>
 </html>

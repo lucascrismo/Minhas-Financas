@@ -2012,7 +2012,7 @@ function aplicarPermissoes() {
       caixa.querySelectorAll("button.editar, [data-casa], .olho, .mover").forEach(el => { el.disabled = true; });
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
-  const controlesLista = ["lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
+  const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
      "item-preco", "item-codigo", "item-camera", "item-salvar", "nota-chave", "nota-itens", "nota-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
@@ -2134,6 +2134,7 @@ function listaComprasDados() {
 const listasCompras = () => listaComprasDados().listas;
 let listaAtualId = "";
 let itemEditandoId = "";
+function ehCompraAvulsa(l) { return !!l && l.tipo === "avulsa"; }
 function listaAtual() {
   const listas = listasCompras();
   return listas.find(l => l.id === listaAtualId) || listas[0] || null;
@@ -2215,7 +2216,7 @@ function renderListaCompras() {
   const atual = listaAtual();
   if (atual) listaAtualId = atual.id;
   sel.innerHTML = listas.length
-    ? listas.map(l => `<option value="${esc(l.id)}">${esc(l.nome || "Lista")}${l.mercado ? " · " + esc(l.mercado) : ""}</option>`).join("")
+    ? listas.map(l => `<option value="${esc(l.id)}">${ehCompraAvulsa(l) ? "🛒 " : ""}${esc(l.nome || "Lista")}${l.mercado ? " · " + esc(l.mercado) : ""}</option>`).join("")
     : `<option value="">Nenhuma lista ainda</option>`;
   sel.value = atual ? atual.id : "";
   const mercado = $("lista-mercado");
@@ -2223,19 +2224,30 @@ function renderListaCompras() {
   const itens = atual && Array.isArray(atual.itens) ? atual.itens : [];
   const total = totalItensLista(itens), pegos = totalItensLista(itens, true);
   const qtdPegos = itens.filter(i => i.pego).length;
-  $("lista-totais").innerHTML = [
+  const avulsa = ehCompraAvulsa(atual);
+  const unidadesCarrinho = itens.filter(i => i.pego).reduce((s, i) => s + (Number(i.qtd) || 0), 0);
+  $("lista-totais").innerHTML = (avulsa ? [
+    ["Total da compra", dinheiro(pegos, "BRL"), "somando pelo preço de prateleira"],
+    ["No carrinho", String(unidadesCarrinho).replace(".", ",") + " un.", qtdPegos + " produto(s) registrado(s)"],
+    ["Fora do carrinho", dinheiro(arred2(total - pegos), "BRL"), "desmarcado = devolvido à prateleira"]
+  ] : [
     ["Total da lista", dinheiro(total, "BRL"), itens.length + " item(ns)"],
     ["Já peguei", dinheiro(pegos, "BRL"), qtdPegos + " de " + itens.length + " item(ns)"],
     ["Falta pegar", dinheiro(arred2(total - pegos), "BRL"), "pelo preço de prateleira"]
-  ].map(([rotulo, valor, detalhe]) =>
+  ]).map(([rotulo, valor, detalhe]) =>
     `<div class="resumo"><span class="rotulo">${rotulo}</span><span class="valor">${valor}</span><span class="detalhe">${detalhe}</span></div>`).join("");
+  if (!itemEditandoId && $("lista-item-titulo"))
+    $("lista-item-titulo").textContent = avulsa ? "Registrar produto que pegou" : "Adicionar item";
+  if ($("item-ajuda")) $("item-ajuda").textContent = avulsa
+    ? "Compra avulsa: leia o código de barras ou digite código, nome, quantidade e preço da prateleira de cada produto ao pegar — o total soma na hora. Repetir o mesmo código soma na quantidade. No fim, confira com a nota abaixo."
+    : "Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.";
   $("lista-itens").innerHTML = !atual
     ? `<p class="vazio">Crie a primeira lista acima para começar do zero.</p>`
     : !itens.length
-      ? `<p class="vazio">Lista vazia: adicione o primeiro item com o preço da prateleira.</p>`
+      ? `<p class="vazio">${avulsa ? "Carrinho vazio: registre o primeiro produto que pegar, com código de barras e preço da prateleira." : "Lista vazia: adicione o primeiro item com o preço da prateleira."}</p>`
       : itens.map(i => {
           const hist = ultimoPrecoProduto(i, atual.id);
-          return `<div class="lista-item${i.pego ? " riscado" : ""}">
+          return `<div class="lista-item${(avulsa ? !i.pego : i.pego) ? " riscado" : ""}">
             <input class="pego-check" type="checkbox" data-item-pego="${esc(i.id)}"${i.pego ? " checked" : ""} aria-label="Marcar ${esc(i.nome)} como pego">
             <div><span class="nome">${esc(i.nome)}</span>
               <small>${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")}${i.codigo ? " · código " + esc(i.codigo) : ""}${hist ? " · última vez " + dinheiro(hist.preco, "BRL") + (hist.mercado ? " em " + esc(hist.mercado) : "") : ""}</small></div>
@@ -2355,6 +2367,18 @@ if ($("lista-criar")) $("lista-criar").onclick = () => {
   limparFormularioItem();
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
 };
+if ($("lista-avulsa")) $("lista-avulsa").onclick = () => {
+  const agora = new Date();
+  const hora = String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0");
+  const nova = { id: uid(), tipo: "avulsa", nome: "Compra avulsa " + dataBR(hoje()) + " " + hora,
+    mercado: "", data: hoje(), criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
+  listasCompras().unshift(nova);
+  listaAtualId = nova.id;
+  limparFormularioItem();
+  if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+  if ($("item-codigo") && $("item-codigo").focus) $("item-codigo").focus();
+};
 if ($("lista-excluir")) $("lista-excluir").onclick = () => {
   const atual = listaAtual(); if (!atual) return;
   if (!confirm("Excluir a lista " + (atual.nome || "") + " e todos os itens dela?")) return;
@@ -2374,26 +2398,47 @@ if ($("item-salvar")) $("item-salvar").onclick = () => {
     atual = { id: uid(), nome: $("lista-nova-nome").value.trim() || "Lista de compras", mercado: $("lista-mercado").value.trim(), criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
     listasCompras().unshift(atual); listaAtualId = atual.id;
   }
-  const nome = $("item-nome").value.trim();
-  if (!nome) { alert("Informe o nome do produto."); return; }
+  const codigo = soDigitos($("item-codigo").value);
+  let nome = $("item-nome").value.trim();
+  if (!nome && ehCompraAvulsa(atual) && codigo) nome = "Produto " + codigo;
+  if (!nome) { alert("Informe o nome do produto (ou leia o código de barras na compra avulsa)."); return; }
   const item = { nome, qtd: parseValorBR($("item-qtd").value) || 1,
-    preco: parseValorBR($("item-preco").value), codigo: soDigitos($("item-codigo").value) };
+    preco: parseValorBR($("item-preco").value), codigo };
   if (!Array.isArray(atual.itens)) atual.itens = [];
-  if (itemEditandoId) {
+  const editando = !!itemEditandoId;
+  if (editando) {
     const existente = atual.itens.find(i => i.id === itemEditandoId);
     if (existente) Object.assign(existente, item);
   } else {
-    atual.itens.push({ id: uid(), ...item, pego: false, criadoEm: Date.now() });
+    // Mesmo código e mesmo preço de novo (ex.: leu outro igual): soma na quantidade.
+    const igual = codigo ? atual.itens.find(i => soDigitos(i.codigo) === codigo
+      && Math.abs((Number(i.preco) || 0) - item.preco) < 0.004) : null;
+    if (igual) {
+      igual.qtd = arred2((Number(igual.qtd) || 0) + item.qtd);
+      if (ehCompraAvulsa(atual)) igual.pego = true;
+      if (igual.nome.startsWith("Produto ") && !nome.startsWith("Produto ")) igual.nome = nome;
+    } else {
+      atual.itens.push({ id: uid(), ...item, pego: ehCompraAvulsa(atual), criadoEm: Date.now() });
+    }
   }
   limparFormularioItem();
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+  if (!editando) { // próximo produto sem tirar a mão do celular
+    const foco = ehCompraAvulsa(atual) ? $("item-codigo") : $("item-nome");
+    if (foco && foco.focus) foco.focus();
+  }
 };
 if ($("item-cancelar-edicao")) $("item-cancelar-edicao").onclick = () => limparFormularioItem();
+["item-nome", "item-qtd", "item-preco", "item-codigo"].forEach(id => {
+  if ($(id)) $(id).onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); if ($("item-salvar")) $("item-salvar").onclick(); }
+  };
+});
 if ($("nota-chave")) $("nota-chave").oninput = atualizarStatusChave;
 if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   const atual = listaAtual();
   const itensNota = parseItensNota($("nota-itens").value);
-  const resultado = compararNota(atual ? atual.itens : [], itensNota);
+  const resultado = compararNota(atual ? (ehCompraAvulsa(atual) ? (atual.itens || []).filter(i => i.pego) : atual.itens) : [], itensNota);
   if (atual && podeEditarSecao("lista")) {
     atual.nota = { chave: extrairChaveNFCe($("nota-chave").value), itens: itensNota, conferidaEm: Date.now() };
     salvarListaCompras();
@@ -2435,7 +2480,8 @@ async function abrirCameraCodigo() {
           $("item-codigo").value = soDigitos(codigos[0].rawValue) || codigos[0].rawValue;
           pararCamera();
           if (dlg && dlg.close) dlg.close();
-          if ($("item-nome") && !$("item-nome").value && $("item-nome").focus) $("item-nome").focus();
+          const focoCamera = $("item-nome") && !$("item-nome").value ? $("item-nome") : $("item-preco");
+          if (focoCamera && focoCamera.focus) focoCamera.focus();
         }
       } catch (e) { /* quadro sem código: continua tentando */ }
     }, 350);

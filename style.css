@@ -154,7 +154,7 @@ body.organizando .resumo.clicavel{cursor:grab}
 .mini-barra{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#e5e7eb}.mini-barra i{display:block;height:100%}
 .resumo{text-align:center;align-items:stretch}.resumo .rotulo,.resumo .valor,.resumo .detalhe{width:100%;text-align:center;overflow-wrap:break-word}.resumo .rotulo{min-height:2.4em;display:flex;align-items:center;justify-content:center}.resumo .valor{margin-top:0}.resumo .detalhe{flex:1;display:flex;flex-direction:column;align-items:stretch}.mini-barra{width:100%;margin-top:auto}.resumo .detalhe .mini-barra{margin-top:auto;padding-top:0;position:relative;top:8px}
 
-/* Gestão Financeira v90: módulos e lista de compras.
+/* Gestão Financeira v90/v91: módulos, lista de compras e compra avulsa.
    Campos em grade alinham pela base (align-items:end + coluna flexível),
    para rótulo de duas linhas não desalinhar input/select vizinho. */
 .modulos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
@@ -173,7 +173,7 @@ body.organizando .resumo.clicavel{cursor:grab}
 .campo-lista textarea{resize:vertical;line-height:1.4}
 .campo-cheio{margin:12px 0}
 .acoes-lista{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:44px}
-.acoes-lista .btn{min-height:44px}
+.acoes-lista .btn{min-height:44px;white-space:normal;text-align:center;overflow-wrap:break-word}
 .lista-totais{margin:14px 0}
 .lista-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-top:1px solid var(--borda)}
 .lista-item:first-child{border-top:0}
