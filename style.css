@@ -172,6 +172,8 @@ body.organizando .resumo.clicavel{cursor:grab}
 .campo-lista input,.campo-lista select,.campo-lista textarea{display:block;width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;color:var(--texto);background:#fff;font-family:inherit}
 .campo-lista textarea{resize:vertical;line-height:1.4}
 .campo-cheio{margin:12px 0}
+.grade-nota-chave{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin:12px 0}
+@media (max-width:760px){.grade-nota-chave{grid-template-columns:1fr}.grade-nota-chave .acoes-lista .btn{flex:1 1 auto}}
 .acoes-lista{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:44px}
 .acoes-lista .btn{min-height:44px;white-space:normal;text-align:center;overflow-wrap:break-word}
 .lista-totais{margin:14px 0}

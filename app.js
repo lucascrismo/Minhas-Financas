@@ -2013,7 +2013,7 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "nota-chave", "nota-itens", "nota-limpar"];
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "nota-chave", "nota-qr", "nota-itens", "nota-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
@@ -2590,7 +2590,7 @@ async function buscarProdutoDoCodigo(codigo, fetchFn) {
     definirStatusCodigo("Produto identificado: " + achado.nome + ". Confira, informe preço e quantidade.", "ok");
     if ($("item-preco") && $("item-preco").focus) $("item-preco").focus();
   } else {
-    definirStatusCodigo("Não achei esse código nas bases públicas (o Menor Preço usa a base da SEFAZ, sem consulta pública). Digite o nome uma vez: fica salvo para você e para quem compartilha a lista.", "erro");
+    definirStatusCodigo("Produto não encontrado. Digite o nome.", "erro");
     if (campoNome && campoNome.focus) campoNome.focus();
   }
   return achado;
@@ -2644,15 +2644,26 @@ async function ajustarZoomCamera(stream) {
     if (Object.keys(avancado).length) await track.applyConstraints({ advanced: [avancado] });
   } catch (e) { /* zoom/foco são melhoria, nunca travam a leitura */ }
 }
-async function abrirCameraCodigo() {
+function aplicarLeituraNotaQR(texto) {
+  const bruto = String(texto || "").trim();
+  const chave = extrairChaveNFCe(bruto);
+  if (!chave) return false; // QR/codigo sem chave da NFC-e: continua tentando
+  // Guarda o conteudo lido (URL do QR) e o status mostra a chave extraida.
+  if ($("nota-chave")) $("nota-chave").value = bruto;
+  atualizarStatusChave();
+  if ($("nota-itens") && $("nota-itens").focus) $("nota-itens").focus();
+  return true;
+}
+async function abrirCameraLeitura(opcoes) {
   const status = $("camera-status"), dlg = $("dlg-camera");
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    alert("Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado — o nome do produto é buscado automaticamente.");
+    alert(opcoes.semSuporte);
     return;
   }
   try {
+    if ($("camera-titulo")) $("camera-titulo").textContent = opcoes.titulo;
     if (dlg && dlg.showModal) dlg.showModal();
-    if (status) status.textContent = "Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.";
+    if (status) status.textContent = opcoes.instrucao;
     // v93: evita a lente ultra-wide (0.6x, imagem longe): câmera traseira
     // principal quando identificável, resolução maior e zoom aplicado depois.
     let restricoesVideo = { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } };
@@ -2671,26 +2682,50 @@ async function abrirCameraCodigo() {
     const video = $("camera-video");
     video.srcObject = cameraStream;
     await video.play();
-    const detector = new window.BarcodeDetector();
+    let detector;
+    try { detector = new window.BarcodeDetector(opcoes.formatos ? { formats: opcoes.formatos } : undefined); }
+    catch (e) { detector = new window.BarcodeDetector(); } // formato nao suportado: tenta todos
     cameraTimer = setInterval(async () => {
       try {
         const codigos = await detector.detect(video);
-        if (codigos && codigos.length && codigos[0].rawValue) {
-          const codigo = soDigitos(codigos[0].rawValue) || codigos[0].rawValue;
-          $("item-codigo").value = codigo;
+        for (const lido of codigos || []) {
+          if (!lido || !lido.rawValue) continue;
+          if (opcoes.aoLer(lido.rawValue, lido.format) === false) continue;
           bipLeitura();
           pararCamera();
           if (dlg && dlg.close) dlg.close();
-          buscarProdutoDoCodigo(codigo); // preenche o nome e foca no preço
+          break;
         }
       } catch (e) { /* quadro sem código: continua tentando */ }
     }, 300);
   } catch (e) {
     pararCamera();
-    if (status) status.textContent = "Não consegui abrir a câmera (" + (e.message || e) + "). Feche e digite o código manualmente.";
+    if (status) status.textContent = "Não consegui abrir a câmera (" + (e.message || e) + "). Feche e digite manualmente.";
   }
 }
+function abrirCameraCodigo() {
+  return abrirCameraLeitura({
+    titulo: "Ler código de barras",
+    instrucao: "Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.",
+    semSuporte: "Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado — o nome do produto é buscado automaticamente.",
+    aoLer: bruto => {
+      const codigo = soDigitos(bruto) || bruto;
+      $("item-codigo").value = codigo;
+      buscarProdutoDoCodigo(codigo); // preenche o nome e foca no preço
+    }
+  });
+}
+function abrirCameraNotaQR() {
+  return abrirCameraLeitura({
+    titulo: "Ler QR Code da nota",
+    instrucao: "Enquadre o QR Code da nota dentro dos cantos, com a linha vermelha sobre ele.",
+    semSuporte: "Este navegador não lê QR Code pela câmera. Cole a chave da nota no campo ao lado.",
+    formatos: ["qr_code"],
+    aoLer: bruto => aplicarLeituraNotaQR(bruto)
+  });
+}
 if ($("item-camera")) $("item-camera").onclick = abrirCameraCodigo;
+if ($("nota-qr")) $("nota-qr").onclick = abrirCameraNotaQR;
 if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
 

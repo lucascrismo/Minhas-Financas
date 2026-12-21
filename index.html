@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=93">
+<link rel="stylesheet" href="style.css?v=94">
 </head>
 <body>
 <header class="topo">
@@ -235,8 +235,11 @@
 
       <div class="card">
         <h2>Conferir com a nota (NFC-e)</h2>
-        <p class="vazio">Cole a chave de acesso de 44 dígitos ou o conteúdo do QR Code da nota. A consulta direta à SEFAZ-PR pelo navegador pode ser barrada por CORS/captcha; por isso os itens da nota também podem ser colados abaixo, um por linha: <strong>nome; quantidade; preço unitário; código de barras</strong> (código opcional).</p>
-        <label class="campo-lista campo-cheio"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Cole a chave de 44 dígitos ou o link do QR Code"></label>
+        <p class="vazio">Leia o QR Code da nota pela câmera ou cole a chave. Depois cole os itens da nota, um por linha: <strong>nome; quantidade; preço unitário; código de barras</strong> (código opcional).</p>
+        <div class="grade-nota-chave">
+          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Chave de 44 dígitos ou link do QR Code"></label>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button></span></div>
+        </div>
         <p class="vazio" id="nota-chave-status"></p>
         <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="nota-itens" rows="7" placeholder="Arroz 5kg; 1; 24,99; 7891234567890&#10;Leite 1L; 6; 4,79"></textarea></label>
         <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
@@ -251,7 +254,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 93 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 94 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -600,7 +603,7 @@
 </dialog>
 
 <dialog id="dlg-camera">
-  <h2>Ler código de barras</h2>
+  <h2 id="camera-titulo">Ler código de barras</h2>
   <p class="vazio" id="camera-status">Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.</p>
   <div class="camera-palco">
     <video id="camera-video" playsinline muted></video>
@@ -614,7 +617,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=93"></script>
-<script type="module" src="firebase.js?v=93"></script>
+<script src="app.js?v=94"></script>
+<script type="module" src="firebase.js?v=94"></script>
 </body>
 </html>
