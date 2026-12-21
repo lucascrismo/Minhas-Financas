@@ -153,3 +153,57 @@ body.organizando .resumo.clicavel{cursor:grab}
 @media (max-width:560px){.grade-permissoes{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}}
 .mini-barra{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#e5e7eb}.mini-barra i{display:block;height:100%}
 .resumo{text-align:center;align-items:stretch}.resumo .rotulo,.resumo .valor,.resumo .detalhe{width:100%;text-align:center;overflow-wrap:break-word}.resumo .rotulo{min-height:2.4em;display:flex;align-items:center;justify-content:center}.resumo .valor{margin-top:0}.resumo .detalhe{flex:1;display:flex;flex-direction:column;align-items:stretch}.mini-barra{width:100%;margin-top:auto}.resumo .detalhe .mini-barra{margin-top:auto;padding-top:0;position:relative;top:8px}
+
+/* Gestão Financeira v90: módulos e lista de compras.
+   Campos em grade alinham pela base (align-items:end + coluna flexível),
+   para rótulo de duas linhas não desalinhar input/select vizinho. */
+.modulos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+.modulo-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;min-height:210px;padding:24px 18px;border:1px solid var(--borda);border-radius:18px;background:linear-gradient(145deg,#fff,#eef7f1);color:var(--texto);cursor:pointer;font:inherit;box-shadow:0 6px 16px rgba(20,60,40,.10)}
+.modulo-card:hover:not(:disabled){border-color:var(--verde);box-shadow:0 10px 22px rgba(20,60,40,.14)}
+.modulo-card:disabled{opacity:.55;cursor:not-allowed}
+.modulo-icone{font-size:3rem;line-height:1}
+.modulo-nome{font-size:1.35rem;font-weight:800}
+.modulo-desc{color:var(--suave);overflow-wrap:break-word}
+.modulo-acesso{margin-top:auto;color:var(--verde);font-weight:700}
+.grade-lista-topo,.grade-item{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;margin:12px 0}
+.grade-item{grid-template-columns:minmax(220px,2fr) minmax(110px,.7fr) minmax(170px,1fr) minmax(190px,1.2fr) auto}
+.campo-lista{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;min-width:0;font-size:.94rem;color:var(--suave)}
+.campo-lista>span{overflow-wrap:break-word}
+.campo-lista input,.campo-lista select,.campo-lista textarea{display:block;width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;color:var(--texto);background:#fff;font-family:inherit}
+.campo-lista textarea{resize:vertical;line-height:1.4}
+.campo-cheio{margin:12px 0}
+.acoes-lista{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:44px}
+.acoes-lista .btn{min-height:44px}
+.lista-totais{margin:14px 0}
+.lista-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-top:1px solid var(--borda)}
+.lista-item:first-child{border-top:0}
+.lista-item .pego-check{width:26px;height:26px;accent-color:var(--verde)}
+.lista-item .nome{font-weight:700;overflow-wrap:break-word}
+.lista-item small{display:block;color:var(--suave);margin-top:2px;overflow-wrap:break-word}
+.lista-item .direita{text-align:right;min-width:0}
+.lista-item .subtotal{font-weight:800;font-size:1.05rem;overflow-wrap:break-word}
+.lista-item.riscado .nome,.lista-item.riscado .subtotal{text-decoration:line-through;color:var(--suave)}
+.lista-item .acoes-item{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.nota-linha{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;border-top:1px solid var(--borda)}
+.nota-linha .nome{font-weight:700;overflow-wrap:break-word}
+.nota-linha small{display:block;color:var(--suave);margin-top:2px;overflow-wrap:break-word}
+.nota-linha .diferenca{text-align:right;font-weight:800;overflow-wrap:break-word}
+.diferenca-mais{color:var(--perigo)}
+.diferenca-menos{color:var(--verde)}
+#camera-video{width:100%;max-height:55vh;background:#111;border-radius:12px;object-fit:cover}
+@media (max-width:760px){
+  .grade-item{grid-template-columns:1fr 1fr}
+  .grade-item .item-nome{grid-column:1/-1}
+  .grade-item .campo-botoes{grid-column:1/-1}
+  .acoes-lista .btn{flex:1 1 auto}
+}
+@media (max-width:520px){
+  .modulos{grid-template-columns:1fr}
+  .modulo-card{min-height:180px}
+  .grade-lista-topo,.grade-item{grid-template-columns:1fr}
+  .lista-item{grid-template-columns:auto minmax(0,1fr)}
+  .lista-item .direita{grid-column:2;text-align:left}
+  .lista-item .acoes-item{justify-content:flex-start}
+  .nota-linha{grid-template-columns:1fr}
+  .nota-linha .diferenca{text-align:left}
+}

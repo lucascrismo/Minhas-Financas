@@ -1,4 +1,4 @@
-// Minhas Finanças — Etapas 1 e 2: painel, contas, cartões e lançamentos.
+// Gestão Financeira — Finanças (painel, contas, cartões, lançamentos) + Lista de compras.
 // Os dados vivem no Firestore (ver firebase.js); aqui só a tela e as regras de exibição.
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,6 +26,12 @@ const podeEditar = () => !!window.fb.podeEditar;
 // O dono do espaço pode tudo. Convidado novo entra só vendo Painel e
 // Lançamentos; o dono ajusta pessoa por pessoa na aba Dados.
 const SECOES = [["painel","Painel"],["contas","Contas"],["lancamentos","Lançamentos"],["cartoes","Cartões"],["compromissos","Compromissos"],["transporte","Transporte"],["casa","Casa"],["dados","Dados"]];
+// Módulos da tela inicial: Finanças usa as seções acima; Lista de compras
+// tem permissão própria ("lista"), no mesmo sistema sem/ver/editar.
+const PERMISSOES_GRADE = [...SECOES, ["lista", "Lista de compras"]];
+const temAcessoFinancas = () => SECOES.some(([secao]) => podeVerSecao(secao));
+const temAcessoLista = () => podeVerSecao("lista");
+let moduloAtual = "inicio"; // inicio | financas | lista
 const ehDonoEspaco = () => !!(window.fb.espaco && window.fb.espaco.ehDono);
 function permissaoSecao(secao) {
   if (ehDonoEspaco()) return "editar";
@@ -1968,11 +1974,24 @@ function aplicarPermissoes() {
     const el = $("aba-" + secao); if (!el) return;
     el.hidden = !alvo || alvo.dataset.aba !== secao || !podeVerSecao(secao);
   });
+  // Módulos: se perdeu o acesso ao módulo aberto, volta pra tela inicial.
+  if (moduloAtual === "financas" && !temAcessoFinancas()) moduloAtual = "inicio";
+  if (moduloAtual === "lista" && !temAcessoLista()) moduloAtual = "inicio";
+  const inicio = $("modulo-inicio"), modFin = $("modulo-financas"), modLista = $("modulo-lista");
+  if (inicio) inicio.hidden = moduloAtual !== "inicio";
+  if (modFin) modFin.hidden = moduloAtual !== "financas";
+  if (modLista) modLista.hidden = moduloAtual !== "lista";
+  const btnFin = $("entrar-financas"), btnLista = $("entrar-lista");
+  if (btnFin) btnFin.disabled = !temAcessoFinancas();
+  if (btnLista) btnLista.disabled = !temAcessoLista();
+  const acFin = $("acesso-financas"), acLista = $("acesso-lista");
+  if (acFin) acFin.textContent = temAcessoFinancas() ? "Entrar →" : "Sem acesso";
+  if (acLista) acLista.textContent = temAcessoLista() ? "Entrar →" : "Sem acesso";
   const carregando = $("carregando");
   if (carregando) {
-    if (!alvo) {
+    if (!alvo && !temAcessoLista()) {
       carregando.hidden = false;
-      carregando.textContent = "Você ainda não tem acesso a nenhuma seção. Peça ao dono do espaço para liberar seu acesso na aba Dados.";
+      carregando.textContent = "Você ainda não tem acesso a nenhum módulo. Peça ao dono do espaço para liberar seu acesso.";
     } else if (String(carregando.textContent || "").startsWith("Você ainda não tem acesso")) {
       carregando.hidden = true;
     }
@@ -1992,6 +2011,19 @@ function aplicarPermissoes() {
     if (caixa && caixa.querySelectorAll)
       caixa.querySelectorAll("button.editar, [data-casa], .olho, .mover").forEach(el => { el.disabled = true; });
   });
+  // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
+  const controlesLista = ["lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "nota-chave", "nota-itens", "nota-limpar"];
+  controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
+  if (!podeEditarSecao("lista")) {
+    const caixaLista = $("modulo-lista");
+    if (caixaLista && caixaLista.querySelectorAll)
+      caixaLista.querySelectorAll("[data-item-pego], [data-item-editar], [data-item-excluir]")
+        .forEach(el => { el.disabled = true; });
+  }
+  const rotuloPermLista = $("lista-permissao");
+  if (rotuloPermLista) rotuloPermLista.textContent = ehDonoEspaco() ? "acesso total"
+    : podeEditarSecao("lista") ? "pode editar" : "só ver";
 }
 
 // Grade do dono: permissões atuais de cada membro, carregadas do Firestore.
@@ -2004,7 +2036,7 @@ function opcoesPermissao(atual) {
 }
 function gradePermissoes(email) {
   const atuais = (permissoesMembros || {})[email] || {};
-  const campos = SECOES.map(([secao, rotulo]) => {
+  const campos = PERMISSOES_GRADE.map(([secao, rotulo]) => {
     const v = ["ver", "editar"].includes(atuais[secao]) ? atuais[secao] : "sem";
     return `<label class="perm-campo"><span class="perm-rotulo">${esc(rotulo)}</span><select data-perm="${secao}" data-email="${esc(email)}" aria-label="Permissão de ${esc(nomeDaPessoa(email))} em ${esc(rotulo)}">${opcoesPermissao(v)}</select></label>`;
   }).join("");
@@ -2052,7 +2084,7 @@ function listaMembros() {
     btn.onclick = async () => {
       const email = btn.dataset.permSalvar;
       const mapa = {};
-      SECOES.forEach(([secao]) => { mapa[secao] = "sem"; });
+      PERMISSOES_GRADE.forEach(([secao]) => { mapa[secao] = "sem"; });
       document.querySelectorAll("[data-perm]").forEach(sel => {
         if (sel.dataset.email === email) mapa[sel.dataset.perm] = sel.value;
       });
@@ -2090,17 +2122,344 @@ $("convidar").onclick = async () => {
   } catch (e) { alert("Não consegui convidar: " + e.message); }
 };
 
+// ---- Módulo Lista de compras (v90) ----
+// Dados em documento separado (dados/lista no Firestore, ver firebase.js):
+// mexer na lista nunca reescreve o documento principal das finanças.
+function listaComprasDados() {
+  if (!window.fb.listaDados || typeof window.fb.listaDados !== "object")
+    window.fb.listaDados = { listas: [] };
+  if (!Array.isArray(window.fb.listaDados.listas)) window.fb.listaDados.listas = [];
+  return window.fb.listaDados;
+}
+const listasCompras = () => listaComprasDados().listas;
+let listaAtualId = "";
+let itemEditandoId = "";
+function listaAtual() {
+  const listas = listasCompras();
+  return listas.find(l => l.id === listaAtualId) || listas[0] || null;
+}
+function salvarListaCompras() {
+  if (typeof window.fb.salvarLista === "function") window.fb.salvarLista();
+}
+const arred2 = v => Math.round((Number(v) || 0) * 100) / 100;
+function totalItensLista(itens, soPegos) {
+  return arred2((itens || []).filter(i => !soPegos || i.pego)
+    .reduce((s, i) => s + (Number(i.qtd) || 0) * (Number(i.preco) || 0), 0));
+}
+function normalizarNomeProduto(nome) {
+  return String(nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+const soDigitos = v => String(v || "").replace(/\D/g, "");
+function extrairChaveNFCe(texto) {
+  const digitos = soDigitos(texto);
+  const m = digitos.match(/\d{44}/);
+  return m ? m[0] : "";
+}
+// Itens da nota colados: "nome; quantidade; preço unitário; código" por linha.
+// Aceita ; | ou tab como separador e vírgula brasileira nos números.
+function parseItensNota(texto) {
+  return String(texto || "").split(/\r?\n/).map(linha => linha.trim()).filter(Boolean)
+    .map(linha => {
+      const partes = linha.split(/[;|\t]/).map(x => x.trim());
+      if (partes.length < 3) return null;
+      const nome = partes[0];
+      const qtd = parseValorBR(partes[1]) || 1;
+      const preco = parseValorBR(partes[2]);
+      const codigo = soDigitos(partes[3] || "");
+      if (!nome) return null;
+      return { id: uid(), nome, qtd, preco, codigo };
+    }).filter(Boolean);
+}
+// Compara prateleira × nota: casa por código de barras e, sem código,
+// pelo nome normalizado. Diferença a mais = (nota - prateleira) × qtd da nota.
+function compararNota(itensLista, itensNota) {
+  const usados = new Set();
+  const linhas = (itensNota || []).map(nota => {
+    let item = null;
+    if (nota.codigo) item = (itensLista || []).find(i => !usados.has(i.id) && soDigitos(i.codigo) === nota.codigo) || null;
+    if (!item) item = (itensLista || []).find(i => !usados.has(i.id)
+      && normalizarNomeProduto(i.nome) === normalizarNomeProduto(nota.nome)) || null;
+    if (item) usados.add(item.id);
+    const precoPrateleira = item ? Number(item.preco) || 0 : null;
+    const diferencaUnitaria = item ? arred2((Number(nota.preco) || 0) - precoPrateleira) : null;
+    return { nota, item, precoPrateleira, diferencaUnitaria,
+      diferencaTotal: item ? arred2(diferencaUnitaria * (Number(nota.qtd) || 0)) : null };
+  });
+  const foraDaNota = (itensLista || []).filter(i => !usados.has(i.id));
+  return {
+    linhas, foraDaNota,
+    totalNota: totalItensLista(itensNota),
+    totalPrateleiraCasados: arred2(linhas.filter(l => l.item)
+      .reduce((s, l) => s + l.precoPrateleira * (Number(l.nota.qtd) || 0), 0)),
+    totalAMais: arred2(linhas.reduce((s, l) => s + Math.max(0, l.diferencaTotal || 0), 0)),
+    totalAMenos: arred2(linhas.reduce((s, l) => s + Math.min(0, l.diferencaTotal || 0), 0))
+  };
+}
+function ultimoPrecoProduto(item, listaId) {
+  // Histórico simples: último preço do mesmo produto em outra lista.
+  let achado = null;
+  listasCompras().forEach(l => {
+    if (l.id === listaId) return;
+    (l.itens || []).forEach(i => {
+      const mesmo = (item.codigo && soDigitos(i.codigo) === soDigitos(item.codigo))
+        || normalizarNomeProduto(i.nome) === normalizarNomeProduto(item.nome);
+      if (mesmo && Number(i.preco) > 0) achado = { preco: Number(i.preco), mercado: l.mercado || l.nome || "" };
+    });
+  });
+  return achado;
+}
+function renderListaCompras() {
+  const sel = $("lista-atual"); if (!sel) return;
+  const listas = listasCompras();
+  const atual = listaAtual();
+  if (atual) listaAtualId = atual.id;
+  sel.innerHTML = listas.length
+    ? listas.map(l => `<option value="${esc(l.id)}">${esc(l.nome || "Lista")}${l.mercado ? " · " + esc(l.mercado) : ""}</option>`).join("")
+    : `<option value="">Nenhuma lista ainda</option>`;
+  sel.value = atual ? atual.id : "";
+  const mercado = $("lista-mercado");
+  if (mercado && document.activeElement !== mercado) mercado.value = atual ? (atual.mercado || "") : "";
+  const itens = atual && Array.isArray(atual.itens) ? atual.itens : [];
+  const total = totalItensLista(itens), pegos = totalItensLista(itens, true);
+  const qtdPegos = itens.filter(i => i.pego).length;
+  $("lista-totais").innerHTML = [
+    ["Total da lista", dinheiro(total, "BRL"), itens.length + " item(ns)"],
+    ["Já peguei", dinheiro(pegos, "BRL"), qtdPegos + " de " + itens.length + " item(ns)"],
+    ["Falta pegar", dinheiro(arred2(total - pegos), "BRL"), "pelo preço de prateleira"]
+  ].map(([rotulo, valor, detalhe]) =>
+    `<div class="resumo"><span class="rotulo">${rotulo}</span><span class="valor">${valor}</span><span class="detalhe">${detalhe}</span></div>`).join("");
+  $("lista-itens").innerHTML = !atual
+    ? `<p class="vazio">Crie a primeira lista acima para começar do zero.</p>`
+    : !itens.length
+      ? `<p class="vazio">Lista vazia: adicione o primeiro item com o preço da prateleira.</p>`
+      : itens.map(i => {
+          const hist = ultimoPrecoProduto(i, atual.id);
+          return `<div class="lista-item${i.pego ? " riscado" : ""}">
+            <input class="pego-check" type="checkbox" data-item-pego="${esc(i.id)}"${i.pego ? " checked" : ""} aria-label="Marcar ${esc(i.nome)} como pego">
+            <div><span class="nome">${esc(i.nome)}</span>
+              <small>${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")}${i.codigo ? " · código " + esc(i.codigo) : ""}${hist ? " · última vez " + dinheiro(hist.preco, "BRL") + (hist.mercado ? " em " + esc(hist.mercado) : "") : ""}</small></div>
+            <div class="direita"><span class="subtotal">${dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL")}</span>
+              <span class="acoes-item"><button class="editar" data-item-editar="${esc(i.id)}" type="button">Editar</button><button class="editar" data-item-excluir="${esc(i.id)}" type="button">Excluir</button></span></div>
+          </div>`;
+        }).join("");
+  const nota = atual && atual.nota ? atual.nota : { chave: "", itens: [] };
+  const campoChave = $("nota-chave"), campoItens = $("nota-itens");
+  if (campoChave && document.activeElement !== campoChave) campoChave.value = nota.chave || "";
+  if (campoItens && document.activeElement !== campoItens)
+    campoItens.value = Array.isArray(nota.itens)
+      ? nota.itens.map(i => [i.nome, String(i.qtd).replace(".", ","), String(i.preco).replace(".", ","), i.codigo || ""].join("; ")).join("\n") : "";
+  atualizarStatusChave();
+  const caixa = $("lista-itens");
+  if (caixa.querySelectorAll) {
+    caixa.querySelectorAll("[data-item-pego]").forEach(el => { el.onchange = () => alternarItemPego(el.dataset.itemPego, el.checked); });
+    caixa.querySelectorAll("[data-item-editar]").forEach(el => { el.onclick = () => editarItemLista(el.dataset.itemEditar); });
+    caixa.querySelectorAll("[data-item-excluir]").forEach(el => { el.onclick = () => excluirItemLista(el.dataset.itemExcluir); });
+  }
+}
+function atualizarStatusChave() {
+  const campo = $("nota-chave"), status = $("nota-chave-status");
+  if (!campo || !status) return;
+  const texto = campo.value.trim();
+  if (!texto) { status.textContent = ""; return; }
+  const chave = extrairChaveNFCe(texto);
+  status.textContent = chave
+    ? "Chave reconhecida: " + chave + ". Cole os itens da nota abaixo para comparar item a item."
+    : "Não achei uma chave de 44 dígitos nesse texto. Confira a chave/QR Code ou cole só os itens da nota abaixo.";
+}
+function limparFormularioItem() {
+  itemEditandoId = "";
+  ["item-nome", "item-preco", "item-codigo"].forEach(id => { if ($(id)) $(id).value = ""; });
+  if ($("item-qtd")) $("item-qtd").value = "1";
+  if ($("item-salvar")) $("item-salvar").textContent = "Adicionar";
+  if ($("item-cancelar-edicao")) $("item-cancelar-edicao").hidden = true;
+  if ($("lista-item-titulo")) $("lista-item-titulo").textContent = "Adicionar item";
+}
+function alternarItemPego(id, pego) {
+  const atual = listaAtual(); if (!atual) return;
+  const item = (atual.itens || []).find(i => i.id === id); if (!item) return;
+  item.pego = !!pego;
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+}
+function editarItemLista(id) {
+  const atual = listaAtual(); if (!atual) return;
+  const item = (atual.itens || []).find(i => i.id === id); if (!item) return;
+  itemEditandoId = id;
+  $("item-nome").value = item.nome || "";
+  $("item-qtd").value = String(item.qtd ?? 1).replace(".", ",");
+  $("item-preco").value = String(item.preco ?? "").replace(".", ",");
+  $("item-codigo").value = item.codigo || "";
+  $("item-salvar").textContent = "Salvar item";
+  $("item-cancelar-edicao").hidden = false;
+  $("lista-item-titulo").textContent = "Editar item";
+  if ($("item-nome").focus) $("item-nome").focus();
+}
+function excluirItemLista(id) {
+  const atual = listaAtual(); if (!atual) return;
+  const item = (atual.itens || []).find(i => i.id === id);
+  if (!confirm("Excluir " + (item ? item.nome : "este item") + " da lista?")) return;
+  atual.itens = (atual.itens || []).filter(i => i.id !== id);
+  if (itemEditandoId === id) limparFormularioItem();
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+}
+function renderComparacaoNota(resultado) {
+  const caixa = $("nota-resultado"); if (!caixa) return;
+  if (!resultado.linhas.length) {
+    caixa.innerHTML = `<p class="vazio">Cole os itens da nota acima (um por linha) e clique em comparar.</p>`;
+    return;
+  }
+  const linhas = resultado.linhas.map(l => {
+    if (!l.item) return `<div class="nota-linha"><div><span class="nome">${esc(l.nota.nome)}</span>
+      <small>Na nota: ${esc(String(l.nota.qtd).replace(".", ","))} × ${dinheiro(l.nota.preco, "BRL")} · não estava na lista (ou o nome/código não bateu)</small></div>
+      <span class="diferenca">${dinheiro((Number(l.nota.qtd) || 0) * (Number(l.nota.preco) || 0), "BRL")}</span></div>`;
+    const dif = l.diferencaTotal;
+    const classe = dif > 0.004 ? "diferenca-mais" : dif < -0.004 ? "diferenca-menos" : "";
+    const textoDif = dif > 0.004 ? "+" + dinheiro(dif, "BRL") + " a mais"
+      : dif < -0.004 ? dinheiro(dif, "BRL") + " a menos" : "preço igual ✓";
+    return `<div class="nota-linha"><div><span class="nome">${esc(l.item.nome)}</span>
+      <small>Prateleira ${dinheiro(l.precoPrateleira, "BRL")} · nota ${dinheiro(l.nota.preco, "BRL")} · qtd na nota ${esc(String(l.nota.qtd).replace(".", ","))}${l.diferencaUnitaria ? " · diferença de " + dinheiro(Math.abs(l.diferencaUnitaria), "BRL") + " por unidade" : ""}</small></div>
+      <span class="diferenca ${classe}">${textoDif}</span></div>`;
+  }).join("");
+  const fora = resultado.foraDaNota.length
+    ? `<p class="vazio">Na lista e fora da nota: ${resultado.foraDaNota.map(i => esc(i.nome)).join(", ")}.</p>` : "";
+  caixa.innerHTML = `<h3>Resultado da conferência</h3>
+    <p>Total da nota: <strong>${dinheiro(resultado.totalNota, "BRL")}</strong> · pelos preços de prateleira dos itens casados: <strong>${dinheiro(resultado.totalPrateleiraCasados, "BRL")}</strong>.</p>
+    ${resultado.totalAMais > 0.004
+      ? `<p class="diferenca-mais"><strong>Você pagou ${dinheiro(resultado.totalAMais, "BRL")} a mais</strong> do que os preços de prateleira nos itens destacados. Guarde a nota e a foto da etiqueta para reivindicar a diferença no mercado.</p>`
+      : `<p class="diferenca-menos"><strong>Nenhum item saiu mais caro que a prateleira.</strong></p>`}
+    ${resultado.totalAMenos < -0.004 ? `<p>Itens mais baratos na nota somaram ${dinheiro(-resultado.totalAMenos, "BRL")} a menos.</p>` : ""}
+    ${linhas}${fora}`;
+}
+// Navegação entre módulos
+function abrirModulo(modulo) {
+  if (modulo === "financas" && !temAcessoFinancas()) return;
+  if (modulo === "lista" && !temAcessoLista()) return;
+  moduloAtual = modulo;
+  aplicarPermissoes();
+}
+if ($("entrar-financas")) $("entrar-financas").onclick = () => abrirModulo("financas");
+if ($("entrar-lista")) $("entrar-lista").onclick = () => abrirModulo("lista");
+if ($("voltar-inicio-financas")) $("voltar-inicio-financas").onclick = () => abrirModulo("inicio");
+if ($("voltar-inicio-lista")) $("voltar-inicio-lista").onclick = () => abrirModulo("inicio");
+if ($("lista-atual")) $("lista-atual").onchange = () => {
+  listaAtualId = $("lista-atual").value; limparFormularioItem();
+  if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  renderListaCompras(); aplicarPermissoes();
+};
+if ($("lista-criar")) $("lista-criar").onclick = () => {
+  const nome = $("lista-nova-nome").value.trim() || "Lista de compras";
+  const nova = { id: uid(), nome, mercado: $("lista-mercado").value.trim(), criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
+  listasCompras().unshift(nova);
+  listaAtualId = nova.id;
+  $("lista-nova-nome").value = "";
+  limparFormularioItem();
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+};
+if ($("lista-excluir")) $("lista-excluir").onclick = () => {
+  const atual = listaAtual(); if (!atual) return;
+  if (!confirm("Excluir a lista " + (atual.nome || "") + " e todos os itens dela?")) return;
+  listaComprasDados().listas = listasCompras().filter(l => l.id !== atual.id);
+  listaAtualId = listasCompras()[0] ? listasCompras()[0].id : "";
+  limparFormularioItem();
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+};
+if ($("lista-mercado")) $("lista-mercado").onchange = () => {
+  const atual = listaAtual(); if (!atual || !podeEditarSecao("lista")) return;
+  atual.mercado = $("lista-mercado").value.trim();
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+};
+if ($("item-salvar")) $("item-salvar").onclick = () => {
+  let atual = listaAtual();
+  if (!atual) { // primeira lista nasce junto com o primeiro item
+    atual = { id: uid(), nome: $("lista-nova-nome").value.trim() || "Lista de compras", mercado: $("lista-mercado").value.trim(), criadaEm: Date.now(), itens: [], nota: { chave: "", itens: [] } };
+    listasCompras().unshift(atual); listaAtualId = atual.id;
+  }
+  const nome = $("item-nome").value.trim();
+  if (!nome) { alert("Informe o nome do produto."); return; }
+  const item = { nome, qtd: parseValorBR($("item-qtd").value) || 1,
+    preco: parseValorBR($("item-preco").value), codigo: soDigitos($("item-codigo").value) };
+  if (!Array.isArray(atual.itens)) atual.itens = [];
+  if (itemEditandoId) {
+    const existente = atual.itens.find(i => i.id === itemEditandoId);
+    if (existente) Object.assign(existente, item);
+  } else {
+    atual.itens.push({ id: uid(), ...item, pego: false, criadoEm: Date.now() });
+  }
+  limparFormularioItem();
+  salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
+};
+if ($("item-cancelar-edicao")) $("item-cancelar-edicao").onclick = () => limparFormularioItem();
+if ($("nota-chave")) $("nota-chave").oninput = atualizarStatusChave;
+if ($("nota-comparar")) $("nota-comparar").onclick = () => {
+  const atual = listaAtual();
+  const itensNota = parseItensNota($("nota-itens").value);
+  const resultado = compararNota(atual ? atual.itens : [], itensNota);
+  if (atual && podeEditarSecao("lista")) {
+    atual.nota = { chave: extrairChaveNFCe($("nota-chave").value), itens: itensNota, conferidaEm: Date.now() };
+    salvarListaCompras();
+  }
+  renderComparacaoNota(resultado);
+};
+if ($("nota-limpar")) $("nota-limpar").onclick = () => {
+  $("nota-chave").value = ""; $("nota-itens").value = "";
+  if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  const atual = listaAtual();
+  if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
+  atualizarStatusChave();
+};
+// Leitura de código de barras pela câmera (BarcodeDetector), com fallback manual.
+let cameraStream = null, cameraTimer = null;
+function pararCamera() {
+  if (cameraTimer) { clearInterval(cameraTimer); cameraTimer = null; }
+  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+  const video = $("camera-video"); if (video) video.srcObject = null;
+}
+async function abrirCameraCodigo() {
+  const status = $("camera-status"), dlg = $("dlg-camera");
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert("Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado.");
+    return;
+  }
+  try {
+    if (dlg && dlg.showModal) dlg.showModal();
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const video = $("camera-video");
+    video.srcObject = cameraStream;
+    await video.play();
+    const detector = new window.BarcodeDetector();
+    if (status) status.textContent = "Aponte a câmera para o código de barras do produto.";
+    cameraTimer = setInterval(async () => {
+      try {
+        const codigos = await detector.detect(video);
+        if (codigos && codigos.length && codigos[0].rawValue) {
+          $("item-codigo").value = soDigitos(codigos[0].rawValue) || codigos[0].rawValue;
+          pararCamera();
+          if (dlg && dlg.close) dlg.close();
+          if ($("item-nome") && !$("item-nome").value && $("item-nome").focus) $("item-nome").focus();
+        }
+      } catch (e) { /* quadro sem código: continua tentando */ }
+    }, 350);
+  } catch (e) {
+    pararCamera();
+    if (status) status.textContent = "Não consegui abrir a câmera (" + (e.message || e) + "). Feche e digite o código manualmente.";
+  }
+}
+if ($("item-camera")) $("item-camera").onclick = abrirCameraCodigo;
+if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
+if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
+
+
 // ---- Backup ----
 $("exportar").onclick = () => {
   const blob = new Blob([JSON.stringify({
     exportadoEm: new Date().toISOString(),
     contas: dados().contas, cartoes: dados().cartoes, lancamentos: lancamentos(), compromissos: compromissos(),
     transporte: dados().transporte || { saldoInicial: 0 }, perfis: dados().perfis || {},
-    painel: dados().painel || {}, casa: dados().casa || []
+    painel: dados().painel || {}, casa: dados().casa || [], listasCompras: listaComprasDados().listas
   }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "minhas-financas-backup-" + hoje() + ".json";
+  a.download = "gestao-financeira-backup-" + hoje() + ".json";
   a.click();
   URL.revokeObjectURL(a.href);
 };
@@ -2108,7 +2467,7 @@ $("exportar").onclick = () => {
 // ---- Estado geral ----
 function redesenhar() {
   preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes();
-  listaCompromissos(); listaTransporte(); listaMembros();
+  listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras();
   aplicarPermissoes(); // por último: trata aba ativa e botões dinâmicos das listas
 }
 document.addEventListener("fb-estado", () => {
