@@ -2286,6 +2286,8 @@ function limparFormularioItem() {
   if ($("item-salvar")) $("item-salvar").textContent = "Adicionar";
   if ($("item-cancelar-edicao")) $("item-cancelar-edicao").hidden = true;
   if ($("lista-item-titulo")) $("lista-item-titulo").textContent = "Adicionar item";
+  definirStatusCodigo("");
+  ultimoNomeAutomatico = "";
 }
 function alternarItemPego(id, pego) {
   const atual = listaAtual(); if (!atual) return;
@@ -2421,6 +2423,7 @@ if ($("item-salvar")) $("item-salvar").onclick = () => {
       atual.itens.push({ id: uid(), ...item, pego: ehCompraAvulsa(atual), criadoEm: Date.now() });
     }
   }
+  if (codigo && nome && !nome.startsWith("Produto ")) guardarProdutoNoCache(codigo, nome);
   limparFormularioItem();
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
   if (!editando) { // próximo produto sem tirar a mão do celular
@@ -2431,9 +2434,25 @@ if ($("item-salvar")) $("item-salvar").onclick = () => {
 if ($("item-cancelar-edicao")) $("item-cancelar-edicao").onclick = () => limparFormularioItem();
 ["item-nome", "item-qtd", "item-preco", "item-codigo"].forEach(id => {
   if ($(id)) $(id).onkeydown = e => {
-    if (e.key === "Enter") { e.preventDefault(); if ($("item-salvar")) $("item-salvar").onclick(); }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    // Enter só com o código digitado: identifica o produto antes, sem salvar ainda.
+    if (id === "item-codigo" && !$("item-nome").value.trim() && soDigitos($("item-codigo").value).length >= 8) {
+      buscarProdutoDoCodigo(soDigitos($("item-codigo").value));
+      return;
+    }
+    if ($("item-salvar")) $("item-salvar").onclick();
   };
 });
+let codigoBuscaTimer = null;
+if ($("item-codigo")) {
+  $("item-codigo").onchange = () => buscarProdutoDoCodigo(soDigitos($("item-codigo").value));
+  $("item-codigo").oninput = () => {
+    const codigo = soDigitos($("item-codigo").value);
+    if (codigoBuscaTimer) clearTimeout(codigoBuscaTimer);
+    if (codigo.length >= 12) codigoBuscaTimer = setTimeout(() => buscarProdutoDoCodigo(codigo), 600);
+  };
+}
 if ($("nota-chave")) $("nota-chave").oninput = atualizarStatusChave;
 if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   const atual = listaAtual();
@@ -2452,39 +2471,138 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
   if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
   atualizarStatusChave();
 };
-// Leitura de código de barras pela câmera (BarcodeDetector), com fallback manual.
+// Identificação automática do produto pelo código (EAN).
+// O código de barras só carrega o número; nome/peso vêm de base pública gratuita
+// (Open Food/Beauty/Products Facts, CORS liberado, sem chave). Se não achar,
+// o campo continua manual, sem travar. Cache local evita repetir a consulta.
+const BASES_PRODUTO = [
+  { nome: "Open Food Facts", url: "https://world.openfoodfacts.org/api/v2/product/" },
+  { nome: "Open Beauty Facts", url: "https://world.openbeautyfacts.org/api/v2/product/" },
+  { nome: "Open Products Facts", url: "https://world.openproductsfacts.org/api/v2/product/" }
+];
+const cacheProdutos = new Map();
+let ultimoNomeAutomatico = "";
+try {
+  const salvo = typeof localStorage !== "undefined" && localStorage.getItem("cache-produtos-ean");
+  if (salvo) Object.entries(JSON.parse(salvo)).forEach(([k, v]) => cacheProdutos.set(k, v));
+} catch (e) { /* cache é só conveniência */ }
+function guardarProdutoNoCache(codigo, nome) {
+  if (!codigo || !nome) return;
+  cacheProdutos.set(codigo, nome);
+  try {
+    if (typeof localStorage !== "undefined")
+      localStorage.setItem("cache-produtos-ean", JSON.stringify(Object.fromEntries(cacheProdutos)));
+  } catch (e) { /* sem espaço/permissão: segue sem cache persistente */ }
+}
+function montarNomeProduto(json) {
+  const prod = json && json.product;
+  if (!prod || json.status === 0) return "";
+  let nome = (prod.product_name_pt || prod.product_name || prod.generic_name_pt || prod.generic_name || "").trim();
+  if (!nome) return "";
+  const marca = String(prod.brands || "").split(",")[0].trim();
+  if (marca && !nome.toLowerCase().includes(marca.toLowerCase())) nome = nome + " " + marca;
+  const qtd = String(prod.quantity || "").trim();
+  if (qtd && !nome.toLowerCase().includes(qtd.toLowerCase().replace(/\s/g, "")) &&
+      !nome.toLowerCase().replace(/\s/g, "").includes(qtd.toLowerCase().replace(/\s/g, ""))) nome = nome + " " + qtd;
+  return nome.replace(/\s+/g, " ").trim();
+}
+async function consultarProdutoPorCodigo(codigo, fetchFn) {
+  codigo = soDigitos(codigo);
+  if (codigo.length < 8) return null;
+  if (cacheProdutos.has(codigo)) {
+    const nome = cacheProdutos.get(codigo);
+    return nome ? { nome, fonte: "cache" } : null;
+  }
+  const buscar = fetchFn || (typeof fetch !== "undefined" ? fetch : null);
+  if (!buscar) return null;
+  let respondeu = false;
+  for (const base of BASES_PRODUTO) {
+    try {
+      const resp = await buscar(base.url + codigo + ".json?fields=product_name,product_name_pt,generic_name,generic_name_pt,brands,quantity");
+      if (!resp) continue;
+      if (resp.status === 404) { respondeu = true; continue; }
+      if (!resp.ok) continue;
+      respondeu = true;
+      const nome = montarNomeProduto(await resp.json());
+      if (nome) { guardarProdutoNoCache(codigo, nome); return { nome, fonte: base.nome }; }
+    } catch (e) { /* sem rede/base fora: tenta a próxima */ }
+  }
+  if (respondeu) cacheProdutos.set(codigo, ""); // não achou: não repete a chamada nesta sessão
+  return null;
+}
+function definirStatusCodigo(texto, classe) {
+  const status = $("item-codigo-status"); if (!status) return;
+  status.textContent = texto || "";
+  if (status.classList) { status.classList.remove("ok"); status.classList.remove("erro"); if (classe) status.classList.add(classe); }
+}
+async function buscarProdutoDoCodigo(codigo, fetchFn) {
+  codigo = soDigitos(codigo);
+  if (codigo.length < 8) return null;
+  const campoNome = $("item-nome");
+  const nomeAtual = campoNome ? campoNome.value.trim() : "";
+  // Nome digitado à mão não é sobrescrito; só preenche vazio ou o que a busca pôs.
+  if (nomeAtual && nomeAtual !== ultimoNomeAutomatico && !nomeAtual.startsWith("Produto ")) return null;
+  definirStatusCodigo("Buscando produto pelo código " + codigo + "…");
+  const achado = await consultarProdutoPorCodigo(codigo, fetchFn);
+  if (soDigitos($("item-codigo") && $("item-codigo").value) !== codigo) return achado; // código mudou no meio
+  if (achado && achado.nome) {
+    if (campoNome) campoNome.value = achado.nome;
+    ultimoNomeAutomatico = achado.nome;
+    definirStatusCodigo("Produto identificado: " + achado.nome + ". Confira, informe preço e quantidade.", "ok");
+    if ($("item-preco") && $("item-preco").focus) $("item-preco").focus();
+  } else {
+    definirStatusCodigo("Não achei esse código na base pública. Digite o nome do produto manualmente — preço e quantidade são com você.", "erro");
+    if (campoNome && campoNome.focus) campoNome.focus();
+  }
+  return achado;
+}
+
+// Leitura de código de barras pela câmera (BarcodeDetector), estilo app de banco:
+// mira com cantos, linha vermelha varrendo e pontinhos piscando; fallback manual.
 let cameraStream = null, cameraTimer = null;
 function pararCamera() {
   if (cameraTimer) { clearInterval(cameraTimer); cameraTimer = null; }
   if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
   const video = $("camera-video"); if (video) video.srcObject = null;
 }
+function bipLeitura() {
+  try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx(), osc = ctx.createOscillator(), ganho = ctx.createGain();
+    osc.frequency.value = 880; ganho.gain.value = 0.08;
+    osc.connect(ganho); ganho.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.12);
+  } catch (e) { /* bip é opcional */ }
+}
 async function abrirCameraCodigo() {
   const status = $("camera-status"), dlg = $("dlg-camera");
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    alert("Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado.");
+    alert("Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado — o nome do produto é buscado automaticamente.");
     return;
   }
   try {
     if (dlg && dlg.showModal) dlg.showModal();
+    if (status) status.textContent = "Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.";
     cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     const video = $("camera-video");
     video.srcObject = cameraStream;
     await video.play();
     const detector = new window.BarcodeDetector();
-    if (status) status.textContent = "Aponte a câmera para o código de barras do produto.";
     cameraTimer = setInterval(async () => {
       try {
         const codigos = await detector.detect(video);
         if (codigos && codigos.length && codigos[0].rawValue) {
-          $("item-codigo").value = soDigitos(codigos[0].rawValue) || codigos[0].rawValue;
+          const codigo = soDigitos(codigos[0].rawValue) || codigos[0].rawValue;
+          $("item-codigo").value = codigo;
+          bipLeitura();
           pararCamera();
           if (dlg && dlg.close) dlg.close();
-          const focoCamera = $("item-nome") && !$("item-nome").value ? $("item-nome") : $("item-preco");
-          if (focoCamera && focoCamera.focus) focoCamera.focus();
+          buscarProdutoDoCodigo(codigo); // preenche o nome e foca no preço
         }
       } catch (e) { /* quadro sem código: continua tentando */ }
-    }, 350);
+    }, 300);
   } catch (e) {
     pararCamera();
     if (status) status.textContent = "Não consegui abrir a câmera (" + (e.message || e) + "). Feche e digite o código manualmente.";
@@ -2493,7 +2611,6 @@ async function abrirCameraCodigo() {
 if ($("item-camera")) $("item-camera").onclick = abrirCameraCodigo;
 if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
-
 
 // ---- Backup ----
 $("exportar").onclick = () => {

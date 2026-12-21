@@ -190,7 +190,26 @@ body.organizando .resumo.clicavel{cursor:grab}
 .nota-linha .diferenca{text-align:right;font-weight:800;overflow-wrap:break-word}
 .diferenca-mais{color:var(--perigo)}
 .diferenca-menos{color:var(--verde)}
-#camera-video{width:100%;max-height:55vh;background:#111;border-radius:12px;object-fit:cover}
+.codigo-status{min-height:1.2em;margin:2px 0}
+.codigo-status.ok{color:var(--verde);font-weight:700}
+.codigo-status.erro{color:var(--perigo)}
+#dlg-camera{width:min(560px,94vw)}
+.camera-palco{position:relative;width:100%;aspect-ratio:4/3;max-height:62vh;background:#111;border-radius:12px;overflow:hidden}
+#camera-video{position:absolute;inset:0;width:100%;height:100%;background:#111;object-fit:cover}
+.camera-mira{position:absolute;inset:13% 8%;pointer-events:none}
+.camera-canto{position:absolute;width:34px;height:34px;border:4px solid #fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
+.canto-tl{top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:10px}
+.canto-tr{top:0;right:0;border-left:0;border-bottom:0;border-top-right-radius:10px}
+.canto-bl{bottom:0;left:0;border-right:0;border-top:0;border-bottom-left-radius:10px}
+.canto-br{bottom:0;right:0;border-left:0;border-top:0;border-bottom-right-radius:10px}
+.camera-laser{position:absolute;left:3%;right:3%;top:50%;height:3px;border-radius:3px;background:#ff2b2b;box-shadow:0 0 10px 2px rgba(255,43,43,.85);animation:laser-varre 1.8s ease-in-out infinite alternate}
+@keyframes laser-varre{from{top:18%}to{top:82%}}
+.camera-pontos{position:absolute;left:50%;bottom:-34px;transform:translateX(-50%);display:flex;gap:9px}
+.camera-pontos i{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.7);animation:ponto-pisca .9s ease-in-out infinite}
+.camera-pontos i:nth-child(2){animation-delay:.15s}.camera-pontos i:nth-child(3){animation-delay:.3s}
+.camera-pontos i:nth-child(4){animation-delay:.45s}.camera-pontos i:nth-child(5){animation-delay:.6s}
+@keyframes ponto-pisca{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.camera-laser,.camera-pontos i{animation:none}}
 @media (max-width:760px){
   .grade-item{grid-template-columns:1fr 1fr}
   .grade-item .item-nome{grid-column:1/-1}
