@@ -559,10 +559,17 @@ function dividasEContasDoMes(mes, visao, fim) {
 // Dialogo generico de detalhamento de quadrante (reusa o das previstas).
 function abrirDetalhePainel(titulo, itens, resumo, vazio) {
   $("dpr-titulo").textContent = titulo;
+  // Item com cartaoId+mesFatura (fatura de um cartao) e clicavel: abre
+  // os lancamentos detalhados daquele cartao no mes (v97, 2o nivel).
   $("dpr-lista").innerHTML = itens && itens.length ? itens.map(i => `
-      <div class="item"><div><span class="nome">${esc(i.nome)}</span><small>${esc(i.detalhe || "")}</small></div>
+      <div class="item${i.cartaoId && i.mesFatura ? " clicavel" : ""}"${i.cartaoId && i.mesFatura ? ` data-fatura-detalhe="${esc(i.cartaoId)}|${esc(i.mesFatura)}" tabindex="0" role="button" title="Clique para ver os lançamentos deste cartão"` : ""}><div><span class="nome">${esc(i.nome)}</span><small>${esc(i.detalhe || "")}</small></div>
       <div class="direita"><span class="saldo">${i.valor == null ? "" : dinheiro(i.valor, i.moeda || "BRL")}</span></div></div>`).join("")
     : `<p class="vazio">${esc(vazio || "Nada por aqui neste período.")}</p>`;
+  if ($("dpr-lista").querySelectorAll) [...$("dpr-lista").querySelectorAll("[data-fatura-detalhe]")].forEach(elF => {
+    const abrir = () => { const [cartaoId, mes] = elF.dataset.faturaDetalhe.split("|"); detalheFatura(cartaoId, mes); };
+    elF.onclick = abrir;
+    elF.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(); } };
+  });
   $("dpr-resumo").textContent = resumo || "";
   $("dlg-previsto").showModal();
 }
@@ -805,40 +812,30 @@ function painel() {
     resumo: `Total que saiu das contas ${periodo.rotulo}: ${dinheiro(tm.saiu, "BRL")} (débito, Pix, faturas pagas, uso Urbs e taxas; sem gasto no vale).`, vazio: "Nada saiu das contas neste período." };
   html += card("saiu", `Gastos do mês ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
     barraPorCategoria(detalhes.saiu.itens));
-  const devedor = devedorAte(fimPainel, visao);
-  const mesCredDet = periodoPainel.fim.slice(0, 7);
-  const itensCredito = mesCredDet > mesAtual()
-    ? lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao))
-        .flatMap(l => parcelasDoLancamento(l).filter(p => p.mes === mesCredDet).map(p => ({ nome: l.descricao || "Compra no crédito", detalhe: "parcela em " + mesBR(mesCredDet) + " · cartão " + ((cartaoPorId(l.cartaoId) || {}).nome || "") + ((Number(l.parcelas) || 1) > 1 ? " · " + l.parcelas + "x" : " · à vista"), valor: p.valor })))
-        .sort((x, y) => y.valor - x.valor)
-    : itensFluxo("credito");
-  detalhes.credito = { titulo: "Compras no crédito " + periodo.rotulo, itens: itensCredito,
-    resumo: `Total comprado no crédito ${periodo.rotulo}: ${dinheiro(tm.credito, "BRL")} (vai pras faturas, não saiu das contas).`, vazio: "Nenhuma compra no crédito neste período." };
-  const mesCred = periodoPainel.fim.slice(0, 7);
-  const creditoMes = mesCred > mesAtual()
-    ? lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao))
-        .reduce((s2, l) => s2 + parcelasDoLancamento(l).filter(p => p.mes === mesCred).reduce((s3, p) => s3 + p.valor, 0), 0)
-    : tm.credito;
-  const cobradoMes = mesCred > mesAtual() ? cartoes.filter(k => naVisao(k.dono, visao)).reduce((s2, k) => s2 + faturasDoCartao(k).filter(f => f.mes === mesCred).reduce((s3, f) => s3 + Math.max(0, f.falta), 0), 0) + pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId).reduce((s2, l) => s2 + pixParcelaNoMes(l, mesCred, fimPainel), 0) : creditoMes;
-  const descontoMes = Math.max(0, creditoMes - cobradoMes);
-  html += card("credito", `Compras no crédito ${esc(periodo.rotulo)} (R$)`, dinheiro(creditoMes, "BRL"), mesCred > mesAtual() ? `Será cobrado: ${dinheiro(cobradoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}` + miniBarra([{nome:"Será cobrado",valor:cobradoMes,cor:"#b3261e"},{nome:"Desconto",valor:descontoMes,cor:"#22c55e"}]) : miniBarra(cartoes.filter(k=>naVisao(k.dono,visao)).map(k=>({nome:k.nome,valor:lancamentos().filter(l=>l.tipo==="saida"&&l.forma==="credito"&&l.cartaoId===k.id&&periodo.teste(l.data||"")&&naVisao(l.dono,visao)).reduce((s2,l)=>s2+(Number(l.valor)||0),0),cor:k.cor}))));
+  // Quadrante unico de credito (v97): destaque = o que sera cobrado no
+  // mes (soma das faturas); embaixo, total das compras/parcelas que caem
+  // no mes e o desconto (adiantamento/estorno/pago). Clicar abre cada
+  // cartao; clicar num cartao abre os lancamentos daquela fatura.
   const mesFat = periodoPainel.fim.slice(0, 7);
+  const creditoMes = lancamentos().filter(l => l.tipo === "saida" && l.forma === "credito" && naVisao(l.dono, visao) && (l.data || "") <= fimPainel)
+    .reduce((s2, l) => s2 + parcelasDoLancamento(l).filter(p => p.mes === mesFat).reduce((s3, p) => s3 + p.valor, 0), 0);
   const itensFaturas = [];
   cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
     faturasDoCartao(k, fimPainel).filter(f => f.mes === mesFat && f.falta > 0.004)
-      .forEach(f => itensFaturas.push({ nome: "Fatura " + k.nome + " de " + mesBR(f.mes), detalhe: "vence dia " + (k.vencimento || "?"), valor: f.falta }));
+      .forEach(f => itensFaturas.push({ nome: "Fatura " + k.nome + " de " + mesBR(f.mes), detalhe: "vence dia " + (k.vencimento || "?"), valor: f.falta, cartaoId: k.id, mesFatura: f.mes }));
   });
   pixCreditos().filter(l => naVisao(l.dono, visao) && !l.cartaoId && (l.data || "") <= fimPainel).forEach(l => {
-    const pago = lancamentos().filter(x => x.tipo === "pagamento_pix" && x.pixId === l.id && (x.data || "") <= fimPainel)
-      .reduce((s, x) => s + (Number(x.valor) || 0), 0);
     const restante = pixParcelaNoMes(l, mesFat, fimPainel);
     if (restante > 0.004) itensFaturas.push({ nome: l.descricao || "Pix no crédito", detalhe: "parcela do Pix no crédito de " + mesBR(mesFat), valor: restante });
   });
   itensFaturas.sort((a, b) => b.valor - a.valor);
   const totalFaturasMes = itensFaturas.reduce((s2, i) => s2 + i.valor, 0);
+  const descontoMes = Math.max(0, creditoMes - totalFaturasMes);
   detalhes.faturas = { titulo: "Faturas Crédito em " + mesBR(mesFat), itens: itensFaturas,
-    resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês).`, vazio: "Nenhuma fatura neste mês." };
-  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`, miniBarra(itensFaturas.map(i=>{ const k=cartoes.find(x=>i.nome==="Fatura "+x.nome+" de "+mesBR(mesFat)); return {nome:i.nome.replace(/^Fatura /,"").replace(/ de .*$/,""),valor:i.valor,cor:k?k.cor:"#a855f7"}; })));
+    resumo: `Total das faturas de ${mesBR(mesFat)}: ${dinheiro(totalFaturasMes, "BRL")} (cartões + parcela do Pix no crédito do mês). Compras no crédito do mês: ${dinheiro(creditoMes, "BRL")}${descontoMes > 0.004 ? " · desconto: " + dinheiro(descontoMes, "BRL") : ""}. Clique num cartão para ver os lançamentos dele.`, vazio: "Nenhuma fatura neste mês." };
+  html += card("faturas", `Faturas Crédito em ${mesBR(mesFat)} (R$)`, `<span class="negativo">${dinheiro(totalFaturasMes, "BRL")}</span>`,
+    `Total no crédito: ${dinheiro(creditoMes, "BRL")}${descontoMes > 0.004 ? " · Desconto: " + dinheiro(descontoMes, "BRL") : ""}`
+    + miniBarra(itensFaturas.map(i=>{ const k=cartoes.find(x=>x.id===i.cartaoId); return {nome:i.nome.replace(/^Fatura /,"").replace(/ de .*$/,""),valor:i.valor,cor:k?k.cor:"#a855f7"}; })));
   const assinLista = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && naVisao(c.dono, visao));
   const assin = assinLista.reduce((s, c) => s + (Number(c.valor) || 0), 0);
   detalhes.assinaturas = { titulo: "Assinaturas em " + mesBR(mesRef),
@@ -3215,6 +3212,29 @@ function idCard(rotulo) {
   return rotulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/em [a-z]{3}\/\d{4}/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 }
+// Migracao v97: "Compras no credito" (credito-periodo) e "Faturas
+// Credito" (faturas-credito-r) viraram um quadrante so. Quem tinha os
+// dois salvos fica com um, na posicao/nivel do primeiro deles, e so
+// oculto se os dois estavam ocultos.
+function migrarPainelCredito(cfg) {
+  const ordem = [...((cfg || {}).ordem || [])];
+  const ocultos = [...((cfg || {}).ocultos || [])];
+  const niveisCfg = { ...((cfg || {}).niveis || {}) };
+  const idxCred = ordem.indexOf("credito-periodo"), idxFat = ordem.indexOf("faturas-credito-r");
+  if (idxCred >= 0) {
+    const pos = idxFat >= 0 ? Math.min(idxCred, idxFat) : idxCred;
+    const semDois = ordem.filter(id => id !== "credito-periodo" && id !== "faturas-credito-r");
+    semDois.splice(Math.min(pos, semDois.length), 0, "faturas-credito-r");
+    ordem.length = 0; ordem.push(...semDois);
+    if (niveisCfg["credito-periodo"] && (idxFat < 0 || idxCred < idxFat || !niveisCfg["faturas-credito-r"]))
+      niveisCfg["faturas-credito-r"] = niveisCfg["credito-periodo"];
+  }
+  delete niveisCfg["credito-periodo"];
+  const ocultoUnificado = ocultos.includes("credito-periodo") && ocultos.includes("faturas-credito-r");
+  const ocultosNovos = ocultos.filter(id => id !== "credito-periodo" && id !== "faturas-credito-r");
+  if (ocultoUnificado) ocultosNovos.push("faturas-credito-r");
+  return { ordem, ocultos: ocultosNovos, niveisCfg };
+}
 function aplicarOrdemPainel() {
   const caixa = $("resumo-cards");
   if (!caixa.children) return;
@@ -3225,9 +3245,9 @@ function aplicarOrdemPainel() {
     c.dataset.card = idCard(r ? r.textContent : "card");
   });
   const cfg = dados().painel || {};
-  const ordem = cfg.ordem || [], ocultos = cfg.ocultos || [];
-  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "credito-periodo": "Saídas", "cartoes-de-credito-r": "Saídas", "faturas-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
-  const nivelDe = c => ({ Saldos: "Entradas", "Débitos": "Saídas" }[(cfg.niveis || {})[c.dataset.card]] || (cfg.niveis || {})[c.dataset.card]) || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
+  const { ordem, ocultos, niveisCfg } = migrarPainelCredito(cfg);
+  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "cartoes-de-credito-r": "Saídas", "faturas-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
+  const nivelDe = c => ({ Saldos: "Entradas", "Débitos": "Saídas" }[niveisCfg[c.dataset.card]] || niveisCfg[c.dataset.card]) || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
   const ordemNivel = { Saldos: 0, "Saídas": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));
   let nivelAtual = "";
@@ -3280,7 +3300,11 @@ function salvarOrdemPainel() {
   let nivelPos = "Entradas";
   filhos.forEach(c => { if (c.classList && c.classList.contains("nivel-painel")) nivelPos = c.textContent; else if (c.dataset.card) dados().painel.niveis[c.dataset.card] = nivelPos; });
   const atuais = filhos.filter(c => c.dataset.card).map(c => c.dataset.card);
-  const antiga = dados().painel.ordem || [];
+  // v97: o quadrante antigo de compras nao volta como fantasma ao salvar
+  delete dados().painel.niveis["credito-periodo"];
+  if (Array.isArray(dados().painel.ocultos) && !(dados().painel.ocultos.includes("credito-periodo") && dados().painel.ocultos.includes("faturas-credito-r")))
+    dados().painel.ocultos = dados().painel.ocultos.filter(id => id !== "credito-periodo");
+  const antiga = (dados().painel.ordem || []).filter(id => id !== "credito-periodo");
   // Card condicional ausente agora (reservado, investimento...) nao perde o lugar
   antiga.forEach((id, i) => { if (!atuais.includes(id)) atuais.splice(Math.min(i, atuais.length), 0, id); });
   dados().painel.ordem = atuais;
