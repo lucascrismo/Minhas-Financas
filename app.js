@@ -2028,9 +2028,9 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-limpar",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar",
      "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
-     "notaav-categoria", "notaav-forma", "notaav-conta", "notaav-bolso", "notaav-cartao", "notaav-fatura", "notaav-lancar", "notaav-limpar"];
+     "notaav-total-itens", "notaav-desconto", "notaav-categoria", "notaav-forma", "notaav-conta", "notaav-bolso", "notaav-cartao", "notaav-fatura", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
@@ -2272,7 +2272,7 @@ function parseItensNotaColados(texto) {
 }
 // Compara prateleira × nota: casa por código de barras e, sem código,
 // pelo nome normalizado. Diferença a mais = (nota - prateleira) × qtd da nota.
-function compararNota(itensLista, itensNota) {
+function compararNota(itensLista, itensNota, opcoes) {
   const usados = new Set();
   const linhas = (itensNota || []).map(nota => {
     let item = null;
@@ -2286,9 +2286,19 @@ function compararNota(itensLista, itensNota) {
       diferencaTotal: item ? arred2(diferencaUnitaria * (Number(nota.qtd) || 0)) : null };
   });
   const foraDaNota = (itensLista || []).filter(i => !usados.has(i.id));
+  // v105: desconto da nota abate do total; o que vale como pago e
+  // total dos itens - desconto (+ acrescimo, se houver).
+  const totalItensNota = totalItensLista(itensNota);
+  const descontoBruto = typeof opcoes === "number" ? opcoes : Number(opcoes && opcoes.desconto) || 0;
+  const acrescimoNota = arred2(Math.max(0, Number(opcoes && opcoes.acrescimo) || 0));
+  const descontoNota = arred2(Math.min(Math.max(0, descontoBruto), totalItensNota + acrescimoNota));
+  const valorPagoNota = arred2(Math.max(0, totalItensNota - descontoNota + acrescimoNota));
+  const totalAMaisBruto = arred2(linhas.reduce((s, l) => s + Math.max(0, l.diferencaTotal || 0), 0));
   return {
     linhas, foraDaNota,
-    totalNota: totalItensLista(itensNota),
+    totalItensNota, totalNotaBruto: totalItensNota, descontoNota, acrescimoNota,
+    valorPagoNota, totalNota: valorPagoNota,
+    totalAMaisLiquido: arred2(Math.max(0, totalAMaisBruto - descontoNota)),
     totalPrateleiraCasados: arred2(linhas.filter(l => l.item)
       .reduce((s, l) => s + l.precoPrateleira * (Number(l.nota.qtd) || 0), 0)),
     totalAMais: arred2(linhas.reduce((s, l) => s + Math.max(0, l.diferencaTotal || 0), 0)),
@@ -2382,6 +2392,14 @@ function renderListaCompras() {
   if (campoItens && document.activeElement !== campoItens)
     campoItens.value = Array.isArray(nota.itens)
       ? nota.itens.map(i => [i.nome, String(i.qtd).replace(".", ","), String(i.preco).replace(".", ","), i.codigo || ""].join("; ")).join("\n") : "";
+  // v105: desconto/valor pago salvos voltam p/ os campos e a previa item a item.
+  const resumoSalvo = resumoNotaDeItens(nota.itens || [], Number(nota.desconto) || 0, Number(nota.acrescimo) || 0);
+  if ($("nota-desconto") && document.activeElement !== $("nota-desconto"))
+    $("nota-desconto").value = resumoSalvo.desconto > 0 ? String(resumoSalvo.desconto).replace(".", ",") : "";
+  if ($("nota-valor-pago") && document.activeElement !== $("nota-valor-pago"))
+    $("nota-valor-pago").value = (nota.itens || []).length ? String(resumoSalvo.valorPago).replace(".", ",") : "";
+  if ((nota.itens || []).length && document.activeElement !== campoItens)
+    mostrarPreviaItensNota("nota-previa", nota.itens, resumoSalvo);
   atualizarStatusChave();
   const caixa = $("lista-itens");
   if (caixa.querySelectorAll) {
@@ -2459,9 +2477,9 @@ function renderComparacaoNota(resultado) {
   const fora = resultado.foraDaNota.length
     ? `<p class="vazio">Na lista e fora da nota: ${resultado.foraDaNota.map(i => esc(i.nome)).join(", ")}.</p>` : "";
   caixa.innerHTML = `<h3>Resultado da conferência</h3>
-    <p>Total da nota: <strong>${dinheiro(resultado.totalNota, "BRL")}</strong> · pelos preços de prateleira dos itens casados: <strong>${dinheiro(resultado.totalPrateleiraCasados, "BRL")}</strong>.</p>
+    <p>Total dos itens da nota: <strong>${dinheiro(resultado.totalItensNota ?? resultado.totalNota, "BRL")}</strong>${resultado.descontoNota > 0.004 ? " · desconto: <strong>−" + dinheiro(resultado.descontoNota, "BRL") + "</strong>" : ""}${resultado.acrescimoNota > 0.004 ? " · acréscimo: <strong>" + dinheiro(resultado.acrescimoNota, "BRL") + "</strong>" : ""} · valor pago: <strong>${dinheiro(resultado.valorPagoNota ?? resultado.totalNota, "BRL")}</strong> · pelos preços de prateleira dos itens casados: <strong>${dinheiro(resultado.totalPrateleiraCasados, "BRL")}</strong>.</p>
     ${resultado.totalAMais > 0.004
-      ? `<p class="diferenca-mais"><strong>Você pagou ${dinheiro(resultado.totalAMais, "BRL")} a mais</strong> do que os preços de prateleira nos itens destacados. Guarde a nota e a foto da etiqueta para reivindicar a diferença no mercado.</p>`
+      ? `<p class="diferenca-mais"><strong>Itens saíram ${dinheiro(resultado.totalAMais, "BRL")} a mais</strong> do que os preços de prateleira nos itens destacados${resultado.descontoNota > 0.004 ? "; com o desconto da nota, o a mais líquido é <strong>" + dinheiro(resultado.totalAMaisLiquido, "BRL") + "</strong>" : ""}. Guarde a nota e a foto da etiqueta para reivindicar a diferença no mercado.</p>`
       : `<p class="diferenca-menos"><strong>Nenhum item saiu mais caro que a prateleira.</strong></p>`}
     ${resultado.totalAMenos < -0.004 ? `<p>Itens mais baratos na nota somaram ${dinheiro(-resultado.totalAMenos, "BRL")} a menos.</p>` : ""}
     ${linhas}${fora}`;
@@ -2689,18 +2707,94 @@ function parseTextoNotaSefaz(texto) {
   // Vale a estrategia que reconheceu mais itens (empate: a primeira).
   return candidatos.reduce((melhor, atual) => atual.length > melhor.length ? atual : melhor, []);
 }
-// Lista otimizada reconhecida: so produto, quantidade, valor e codigo.
-function htmlPreviaItensNota(itens) {
-  if (!itens || !itens.length) return "";
-  const linhas = itens.map(i => `<div class="nota-linha"><div><span class="nome">${esc(i.nome)}</span>
-      <small>${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")}${i.codigo ? " · código " + esc(i.codigo) : ""}</small></div>
-      <span class="diferenca">${dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL")}</span></div>`).join("");
-  return `<h3>Itens reconhecidos da nota (${itens.length})</h3>${linhas}
-    <p>Total dos itens: <strong>${dinheiro(totalItensLista(itens), "BRL")}</strong>. Confira produto, quantidade, valor e código antes de comparar/lançar.</p>`;
+// v105: resumo da nota (total dos itens, desconto, acrescimo, valor pago).
+// O desconto vem do texto copiado/buscado ("Descontos R$ 5,00", "Desconto
+// -5,00") ou da diferenca entre total e "Valor a pagar". O que abate nas
+// Financas e SO o valor pago: total dos itens - desconto (+ acrescimo).
+function resumoNotaDeItens(itens, desconto, acrescimo) {
+  const totalItens = totalItensLista(itens || []);
+  const acr = arred2(Math.max(0, Number(acrescimo) || 0));
+  const desc = arred2(Math.min(Math.max(0, Number(desconto) || 0), totalItens + acr));
+  return { totalItens, desconto: desc, acrescimo: acr,
+    valorPago: arred2(Math.max(0, totalItens - desc + acr)) };
 }
-function mostrarPreviaItensNota(caixaId, itens) {
+function parseResumoNota(texto, itens) {
+  const limpo = (/<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || ""))
+    .replace(/\u00a0/g, " ");
+  const num = "-?\\d{1,3}(?:\\.\\d{3})*,\\d+|-?\\d+\\.\\d+|-?\\d+";
+  const aposRotulo = rotulos => {
+    const re = new RegExp("(?:" + rotulos + ")\\s*:?\\s*(?:R\\$\\s*)?(" + num + ")", "i");
+    const m = limpo.match(re);
+    return m ? numeroNota(m[1]) : null;
+  };
+  const descontoInf = aposRotulo("descontos?|vl\\.?\\s*desconto|valor\\s+(?:do\\s+)?desconto");
+  const acrescimoInf = aposRotulo("acréscimos?|acrescimos?|vl\\.?\\s*acréscimo|valor\\s+(?:do\\s+)?acréscimo");
+  const pagarInf = aposRotulo("valor\\s+a\\s+pagar|total\\s+a\\s+pagar|valor\\s+pago|total\\s+pago");
+  const totalInf = aposRotulo("valor\\s+total|total\\s+geral|subtotal");
+  const totalItens = totalItensLista(itens || []) || (totalInf > 0 ? arred2(totalInf) : 0);
+  let desconto = descontoInf != null ? Math.abs(descontoInf) : null;
+  let acrescimo = acrescimoInf != null ? Math.abs(acrescimoInf) : null;
+  if (desconto == null && pagarInf != null && totalItens > pagarInf)
+    desconto = arred2(totalItens - pagarInf);
+  if (acrescimo == null && pagarInf != null && desconto != null
+      && pagarInf > totalItens - desconto + 0.004)
+    acrescimo = arred2(pagarInf - (totalItens - desconto));
+  const resumo = resumoNotaDeItens(itens || [], desconto || 0, acrescimo || 0);
+  if (!totalItens && totalInf > 0) resumo.totalItens = arred2(totalInf);
+  // Valor a pagar informado manda no pago (e o que saiu do bolso).
+  if (pagarInf != null && pagarInf >= 0) resumo.valorPago = arred2(pagarInf);
+  resumo.descontoInformado = descontoInf != null || (pagarInf != null && totalItens > pagarInf);
+  resumo.valorPagoInformado = pagarInf != null;
+  return resumo;
+}
+// Se o texto nao informou desconto (ex.: itens digitados a mao), o desconto
+// ja digitado no campo continua valendo, em vez de ser apagado.
+function resumoEfetivoNota(resumo, itens, campoDesconto) {
+  const r = { ...(resumo || resumoNotaDeItens(itens || [], 0, 0)) };
+  if (!r.descontoInformado && campoDesconto) {
+    const digitado = parseValorBR(campoDesconto.value);
+    if (digitado > 0) {
+      const base = resumoNotaDeItens(itens || [], digitado, r.acrescimo || 0);
+      r.desconto = base.desconto; r.valorPago = base.valorPago;
+    }
+  }
+  return r;
+}
+function preencherCamposResumoNota(ctx, resumo) {
+  if (!ctx) return;
+  const fmt = v => String(arred2(v)).replace(".", ",");
+  if (ctx.campoTotalItens) ctx.campoTotalItens.value = resumo.totalItens > 0 ? fmt(resumo.totalItens) : "";
+  if (ctx.campoDesconto) ctx.campoDesconto.value = resumo.desconto > 0 ? fmt(resumo.desconto) : "";
+  if (ctx.campoValorPago) ctx.campoValorPago.value = resumo.valorPago > 0 || resumo.totalItens > 0 ? fmt(resumo.valorPago) : "";
+}
+function textoResumoNota(resumo) {
+  if (!resumo) return "";
+  return "Total dos itens " + dinheiro(resumo.totalItens, "BRL")
+    + (resumo.desconto > 0.004 ? ", desconto de " + dinheiro(resumo.desconto, "BRL") : "")
+    + (resumo.acrescimo > 0.004 ? ", acréscimo de " + dinheiro(resumo.acrescimo, "BRL") : "")
+    + ", valor pago " + dinheiro(resumo.valorPago, "BRL") + ".";
+}
+// Lista otimizada reconhecida, item a item, embaixo do campo da nota:
+// produto, quantidade x preco unitario = subtotal, codigo, e no fim
+// total dos itens, desconto e valor pago.
+function htmlPreviaItensNota(itens, resumo) {
+  if (!itens || !itens.length) return "";
+  const r = resumo || resumoNotaDeItens(itens, 0, 0);
+  const linhas = itens.map((i, idx) => `<div class="nota-linha"><div><span class="nome">${idx + 1}. ${esc(i.nome)}</span>
+      <small>Quantidade: ${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")} (preço unitário)${i.codigo ? " · código " + esc(i.codigo) : ""}</small></div>
+      <span class="diferenca">${dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL")}</span></div>`).join("");
+  return `<div class="nota-previa"><h3>Itens da nota (${itens.length})</h3>${linhas}
+    <div class="nota-resumo">
+      <div class="nota-resumo-linha"><span>Total dos itens</span><strong>${dinheiro(r.totalItens, "BRL")}</strong></div>
+      ${r.desconto > 0.004 ? `<div class="nota-resumo-linha"><span>Desconto</span><strong>−${dinheiro(r.desconto, "BRL")}</strong></div>` : ""}
+      ${r.acrescimo > 0.004 ? `<div class="nota-resumo-linha"><span>Acréscimo</span><strong>${dinheiro(r.acrescimo, "BRL")}</strong></div>` : ""}
+      <div class="nota-resumo-linha nota-resumo-pago"><span>Valor pago</span><strong>${dinheiro(r.valorPago, "BRL")}</strong></div>
+    </div>
+    <p class="vazio">Confira produto, quantidade e preço de cada item. É o valor pago que abate nas Finanças.</p></div>`;
+}
+function mostrarPreviaItensNota(caixaId, itens, resumo) {
   const caixa = caixaId && $(caixaId);
-  if (caixa) caixa.innerHTML = htmlPreviaItensNota(itens);
+  if (caixa) caixa.innerHTML = htmlPreviaItensNota(itens, resumo);
 }
 async function tentarPaginaNota(buscar, url) {
   let resp;
@@ -2712,8 +2806,10 @@ async function tentarPaginaNota(buscar, url) {
     } else resp = await buscar(url);
   } catch (e) { return { ok: false, motivo: "bloqueado-navegador", itens: [] }; }
   if (!resp || !resp.ok) return { ok: false, motivo: "http-" + (resp ? resp.status : "?"), itens: [] };
-  const itens = parseTextoNotaSefaz(await resp.text());
-  return itens.length ? { ok: true, itens } : { ok: false, motivo: "sem-itens-na-pagina", itens: [] };
+  const pagina = await resp.text();
+  const itens = parseTextoNotaSefaz(pagina);
+  return itens.length ? { ok: true, itens, resumo: parseResumoNota(pagina, itens) }
+    : { ok: false, motivo: "sem-itens-na-pagina", itens: [] };
 }
 // opcoes.autorizarProxy: boolean ou funcao (so chamada se a leitura direta
 // falhar). Sem autorizacao, NUNCA manda o link da nota a terceiro.
@@ -2753,10 +2849,12 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
   const r = await buscarItensSefaz(texto, fetchFn,
     { autorizarProxy: (opcoes && opcoes.autorizarProxy) || (() => autorizarProxySefaz()) });
   if (r.ok) {
+    const resumo = resumoEfetivoNota(r.resumo, r.itens, ctx.campoDesconto);
     if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(r.itens);
-    mostrarPreviaItensNota(ctx.previaId, r.itens);
-    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns), total " + dinheiro(totalItensLista(r.itens), "BRL") + ". Confira antes de comparar/lançar.";
-    if (ctx.aoPreencher) ctx.aoPreencher(r.itens);
+    preencherCamposResumoNota(ctx, resumo);
+    mostrarPreviaItensNota(ctx.previaId, r.itens, resumo);
+    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo antes de comparar/lançar.";
+    if (ctx.aoPreencher) ctx.aoPreencher(r.itens, resumo);
   } else if (ctx.status) {
     ctx.status.textContent = r.precisaAutorizarProxy
       ? "Busca automática não autorizada. Toque em “Abrir nota oficial”, copie os itens e toque em “Colar itens copiados” — ou toque em Buscar de novo e autorize o intermediário."
@@ -2791,25 +2889,31 @@ async function colarItensCopiados(ctx, lerClipboard) {
     if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
     return { ok: false, motivo: "sem-itens-colados", itens: [] };
   }
+  const resumo = resumoEfetivoNota(parseResumoNota(texto, itens), itens, ctx.campoDesconto);
   if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(itens);
   ["nota-colar", "notaav-colar"].forEach(id => { const b = $(id); if (b && b.classList) b.classList.remove("aguardando-colar"); });
-  mostrarPreviaItensNota(ctx.previaId, itens);
-  if (ctx.status) ctx.status.textContent = "Itens reconhecidos da nota: " + itens.length + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ". Confira a lista abaixo.";
-  if (ctx.aoPreencher) ctx.aoPreencher(itens);
-  return { ok: true, itens };
+  preencherCamposResumoNota(ctx, resumo);
+  mostrarPreviaItensNota(ctx.previaId, itens, resumo);
+  if (ctx.status) ctx.status.textContent = "Itens reconhecidos da nota: " + itens.length + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo.";
+  if (ctx.aoPreencher) ctx.aoPreencher(itens, resumo);
+  return { ok: true, itens, resumo };
 }
 // Colar manualmente a nota inteira no campo tambem reconhece e otimiza:
 // troca o texto colado pela lista so de itens e mostra a previa.
-function reconhecerItensColadosNoCampo(campo, previaId, status, aoPreencher) {
+function reconhecerItensColadosNoCampo(campo, previaId, status, aoPreencher, opcoes) {
   if (!campo) return [];
-  const itens = parseItensNota(campo.value);
+  const textoOriginal = campo.value;
+  const itens = parseItensNota(textoOriginal);
   if (!itens.length) { mostrarPreviaItensNota(previaId, []); return itens; }
+  const resumo = resumoEfetivoNota(parseResumoNota(textoOriginal, itens), itens,
+    opcoes && opcoes.campoDesconto);
   const otimizado = itensParaTextoNota(itens);
   if (campo.value.trim() !== otimizado) campo.value = otimizado;
-  mostrarPreviaItensNota(previaId, itens);
+  preencherCamposResumoNota(opcoes || {}, resumo);
+  mostrarPreviaItensNota(previaId, itens, resumo);
   if (status) status.textContent = "Itens reconhecidos da nota: " + itens.length
-    + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ". Confira a lista abaixo.";
-  if (aoPreencher) aoPreencher(itens);
+    + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo.";
+  if (aoPreencher) aoPreencher(itens, resumo);
   return itens;
 }
 // v104: um site NAO pode copiar o conteudo de outra aba/site (seguranca do
@@ -2870,7 +2974,9 @@ function montarLancamentoNotaAvulsa(op) {
   const base = { id: uid(), tipo: "saida", criadoEm: Date.now(), data: op.data || hoje(),
     descricao: op.descricao || "Nota fiscal (NFC-e)", valor, categoria: op.categoria || "Mercado",
     moeda: "BRL", notaChave: soDigitos(op.chave), obs: "NFC-e " + soDigitos(op.chave) +
-      (op.qtdItens ? " · " + op.qtdItens + " item(ns)" : "") };
+      (op.qtdItens ? " · " + op.qtdItens + " item(ns)" : "") +
+      (Number(op.desconto) > 0.004 ? " · total dos itens " + dinheiro(op.totalItens, "BRL") +
+        ", desconto " + dinheiro(op.desconto, "BRL") + ", valor pago " + dinheiro(valor, "BRL") : "") };
   if (forma === "credito") {
     const cartao = op.cartao;
     return { ...base, forma: "credito", cartaoId: cartao.id, contaId: cartao.contaId || "",
@@ -2933,18 +3039,46 @@ function statusNotaAvulsa(txt, classe) {
   st.textContent = txt || "";
   if (st.classList) { st.classList.remove("ok"); st.classList.remove("erro"); if (classe) st.classList.add(classe); }
 }
-function preencherTotalNotaAvulsa(itens) {
-  const total = totalItensLista(itens || parseItensNota($("notaav-itens") ? $("notaav-itens").value : ""));
-  if (total > 0 && $("notaav-valor")) $("notaav-valor").value = String(total).replace(".", ",");
-  return total;
+function preencherTotalNotaAvulsa(itens, resumo) {
+  const lista = itens || parseItensNota($("notaav-itens") ? $("notaav-itens").value : "");
+  const r = resumoEfetivoNota(resumo || resumoNotaDeItens(lista, 0, 0), lista, $("notaav-desconto"));
+  preencherCamposResumoNota({ campoTotalItens: $("notaav-total-itens"),
+    campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor") }, r);
+  return r.valorPago;
+}
+// Editar total/desconto recalcula o valor pago; editar o pago ajusta o desconto.
+function atualizarValorPagoNotaAvulsa(origem) {
+  const itens = parseItensNota($("notaav-itens") ? $("notaav-itens").value : "");
+  const total = parseValorBR($("notaav-total-itens") && $("notaav-total-itens").value)
+    || totalItensLista(itens);
+  const fmt = v => String(arred2(v)).replace(".", ",");
+  if (origem === "valor") {
+    const pago = parseValorBR($("notaav-valor").value);
+    if (total > 0 && $("notaav-desconto"))
+      $("notaav-desconto").value = pago < total ? fmt(total - pago) : "";
+    return pago;
+  }
+  const desconto = Math.min(Math.max(0, parseValorBR($("notaav-desconto") && $("notaav-desconto").value)), total);
+  const pago = arred2(Math.max(0, total - desconto));
+  if ($("notaav-valor")) $("notaav-valor").value = total > 0 ? fmt(pago) : "";
+  if (itens.length) mostrarPreviaItensNota("notaav-previa", itens,
+    resumoNotaDeItens(itens, desconto, 0));
+  return pago;
 }
 function lancarNotaAvulsa() {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
   const itens = parseItensNota($("notaav-itens").value);
+  // v105: abate SO o valor pago (total dos itens - desconto).
+  const totalItens = parseValorBR($("notaav-total-itens") && $("notaav-total-itens").value)
+    || totalItensLista(itens);
+  const desconto = Math.min(Math.max(0,
+    parseValorBR($("notaav-desconto") && $("notaav-desconto").value)), totalItens);
   let valor = parseValorBR($("notaav-valor").value);
-  if (!(valor > 0)) valor = totalItensLista(itens);
+  if (!(valor > 0) || (totalItens > 0 && desconto > 0.004
+      && Math.abs(valor - arred2(totalItens - desconto)) > 0.004))
+    valor = arred2(Math.max(0, totalItens - desconto));
   if (!chave) { statusNotaAvulsa("Leia o QR Code ou cole a chave de 44 dígitos da nota.", "erro"); return null; }
-  if (!(valor > 0)) { statusNotaAvulsa("Informe o valor total da nota (ou cole os itens para somar).", "erro"); return null; }
+  if (!(valor > 0)) { statusNotaAvulsa("Informe o valor pago da nota (ou cole os itens para somar).", "erro"); return null; }
   const ja = notaJaLancada(chave);
   if (ja) {
     statusNotaAvulsa("Essa nota já foi lançada nas Finanças (" + dinheiro(ja.valor, "BRL") + " em " + dataBR(ja.data) + "). Não lancei de novo.", "erro");
@@ -2963,15 +3097,18 @@ function lancarNotaAvulsa() {
     bolso: $("notaav-bolso").value, fatura: $("notaav-fatura").value,
     data: $("notaav-data").value || hoje(),
     descricao: $("notaav-descricao").value.trim() || "Nota fiscal (NFC-e)",
-    categoria: $("notaav-categoria").value || "Mercado", qtdItens: itens.length });
+    categoria: $("notaav-categoria").value || "Mercado", qtdItens: itens.length,
+    totalItens, desconto });
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
   dados().lancamentos.push(lanc);
-  listaComprasDados().notasAvulsas.unshift({ chave, valor, data: lanc.data,
+  listaComprasDados().notasAvulsas.unshift({ chave, valor, totalItens, desconto, data: lanc.data,
     descricao: lanc.descricao, itens, lancamentoId: lanc.id, lancadaEm: Date.now() });
   window.fb.salvarDados();
   if (podeEditarSecao("lista")) salvarListaCompras();
-  statusNotaAvulsa("Nota lançada nas Finanças: " + dinheiro(valor, "BRL") + " em " + lanc.categoria +
-    " (" + (FORMAS[forma] || forma) + ").", "ok");
+  statusNotaAvulsa("Nota lançada nas Finanças pelo valor pago: " + dinheiro(valor, "BRL")
+    + (desconto > 0.004 ? " (total dos itens " + dinheiro(totalItens, "BRL")
+      + " − desconto " + dinheiro(desconto, "BRL") + ")" : "")
+    + " em " + lanc.categoria + " (" + (FORMAS[forma] || forma) + ").", "ok");
   renderNotaAvulsa(); aplicarPermissoes();
   return lanc;
 }
@@ -3123,15 +3260,25 @@ if ($("nota-chave")) $("nota-chave").oninput = atualizarStatusChave;
 if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   const atual = listaAtual();
   const itensNota = parseItensNota($("nota-itens").value);
-  const resultado = compararNota(atual ? (ehCompraAvulsa(atual) ? (atual.itens || []).filter(i => i.pego) : atual.itens) : [], itensNota);
+  const descontoNota = Math.max(0, parseValorBR($("nota-desconto") && $("nota-desconto").value));
+  const resultado = compararNota(atual ? (ehCompraAvulsa(atual) ? (atual.itens || []).filter(i => i.pego) : atual.itens) : [],
+    itensNota, { desconto: descontoNota });
+  if ($("nota-valor-pago")) $("nota-valor-pago").value = String(resultado.valorPagoNota).replace(".", ",");
+  mostrarPreviaItensNota("nota-previa", itensNota,
+    resumoNotaDeItens(itensNota, resultado.descontoNota, resultado.acrescimoNota));
   if (atual && podeEditarSecao("lista")) {
-    atual.nota = { chave: normalizarCampoChaveNota($("nota-chave")), url: urlNotaQRGuardada($("nota-chave")), itens: itensNota, conferidaEm: Date.now() };
+    atual.nota = { chave: normalizarCampoChaveNota($("nota-chave")), url: urlNotaQRGuardada($("nota-chave")),
+      itens: itensNota, desconto: resultado.descontoNota, acrescimo: resultado.acrescimoNota,
+      totalItens: resultado.totalItensNota, valorPago: resultado.valorPagoNota, conferidaEm: Date.now() };
     salvarListaCompras();
   }
   renderComparacaoNota(resultado);
 };
 if ($("nota-limpar")) $("nota-limpar").onclick = () => {
   $("nota-chave").value = ""; $("nota-itens").value = ""; urlsNotaQR["nota-chave"] = "";
+  if ($("nota-desconto")) $("nota-desconto").value = "";
+  if ($("nota-valor-pago")) $("nota-valor-pago").value = "";
+  mostrarPreviaItensNota("nota-previa", []);
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
   const atual = listaAtual();
   if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
@@ -3140,22 +3287,30 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
 if ($("lista-aba-btn-listas")) $("lista-aba-btn-listas").onclick = () => mostrarAbaLista("listas");
 if ($("lista-aba-btn-nota")) $("lista-aba-btn-nota").onclick = () => mostrarAbaLista("nota");
 if ($("nota-sefaz")) $("nota-sefaz").onclick = () => sincronizarItensSefaz(
-  { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa" });
+  { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa",
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
 if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value, $("nota-chave"), "nota-chave-status", "nota-colar");
 if ($("nota-colar")) $("nota-colar").onclick = () => colarItensCopiados(
-  { campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa" });
+  { campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa",
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
 if ($("notaav-sefaz")) $("notaav-sefaz").onclick = () => sincronizarItensSefaz(
   { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa",
-    aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+    campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor"),
+    aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
 if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value, $("notaav-chave"), "notaav-status", "notaav-colar");
 if ($("notaav-colar")) $("notaav-colar").onclick = () => colarItensCopiados(
-  { campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa", aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+  { campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa",
+    campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor"),
+    aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
 // Colar a nota inteira direto no campo: reconhece e otimiza na hora.
 if ($("nota-itens")) $("nota-itens").onpaste = () => setTimeout(() =>
-  reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status")), 0);
+  reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status"), null,
+    { campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") }), 0);
 if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
   reconhecerItensColadosNoCampo($("notaav-itens"), "notaav-previa", $("notaav-status"),
-    itens => preencherTotalNotaAvulsa(itens)), 0);
+    (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo),
+    { campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),
+      campoValorPago: $("notaav-valor") }), 0);
 if ($("notaav-chave")) $("notaav-chave").oninput = () => {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
   if (chave) statusNotaAvulsa("Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo.");
@@ -3163,9 +3318,18 @@ if ($("notaav-chave")) $("notaav-chave").oninput = () => {
 if ($("notaav-forma")) $("notaav-forma").onchange = ajustarFormaNotaAvulsa;
 if ($("notaav-cartao")) $("notaav-cartao").onchange = () => { if ($("notaav-fatura")) $("notaav-fatura").value = ""; ajustarFormaNotaAvulsa(); };
 if ($("notaav-itens")) $("notaav-itens").onchange = () => preencherTotalNotaAvulsa();
+if ($("notaav-desconto")) $("notaav-desconto").oninput = () => atualizarValorPagoNotaAvulsa("desconto");
+if ($("notaav-total-itens")) $("notaav-total-itens").oninput = () => atualizarValorPagoNotaAvulsa("total");
+if ($("notaav-valor")) $("notaav-valor").onchange = () => atualizarValorPagoNotaAvulsa("valor");
+if ($("nota-desconto")) $("nota-desconto").oninput = () => {
+  const itens = parseItensNota($("nota-itens") ? $("nota-itens").value : "");
+  const r = resumoNotaDeItens(itens, parseValorBR($("nota-desconto").value), 0);
+  if ($("nota-valor-pago")) $("nota-valor-pago").value = itens.length ? String(r.valorPago).replace(".", ",") : "";
+  mostrarPreviaItensNota("nota-previa", itens, r);
+};
 if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
-  ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor"].forEach(id => { if ($(id)) $(id).value = ""; });
+  ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-total-itens", "notaav-desconto"].forEach(id => { if ($(id)) $(id).value = ""; });
   urlsNotaQR["notaav-chave"] = "";
   mostrarPreviaItensNota("notaav-previa", []);
   statusNotaAvulsa("");
@@ -3323,11 +3487,16 @@ function aplicarLeituraNotaQR(texto, destino) {
   if (destino === "avulsa") {
     if ($("notaav-chave")) { $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
     sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
-      status: $("notaav-status"), aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+      status: $("notaav-status"), previaId: "notaav-previa",
+      campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),
+      campoValorPago: $("notaav-valor"),
+      aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
   } else {
     if ($("nota-chave")) { $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
     atualizarStatusChave();
-    sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
+    sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"),
+      status: $("nota-chave-status"), previaId: "nota-previa",
+      campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
   }
   return true;
 }

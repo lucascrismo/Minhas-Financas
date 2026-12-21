@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=104">
+<link rel="stylesheet" href="style.css?v=105">
 </head>
 <body>
 <header class="topo">
@@ -272,6 +272,10 @@
         <p class="vazio" id="nota-chave-status"></p>
         <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="nota-itens" rows="7" placeholder="Arroz 5kg; 1; 24,99; 7891234567890&#10;Leite 1L; 6; 4,79"></textarea></label>
         <div id="nota-previa"></div>
+        <div class="grade-nota-valores">
+          <label class="campo-lista"><span>Desconto da nota (R$)</span><input id="nota-desconto" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Valor pago da nota (R$)</span><input id="nota-valor-pago" type="text" inputmode="decimal" placeholder="0,00" readonly></label>
+        </div>
         <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
         <div id="nota-resultado"></div>
       </div>
@@ -279,7 +283,7 @@
       <div id="lista-aba-nota" hidden>
       <div class="card">
         <div class="linha-titulo"><h2>🧾 Lançar nota avulsa</h2></div>
-        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira o valor e escolha de onde sai: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”.</p>
+        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, e escolha de onde sai: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”.</p>
         <div class="grade-nota-chave">
           <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="notaav-colar" type="button">📋 Colar itens copiados</button></span></div>
@@ -289,7 +293,9 @@
         <div id="notaav-previa"></div>
         <div class="grade-lista-topo">
           <label class="campo-lista"><span>Descrição / loja</span><input id="notaav-descricao" placeholder="Ex.: Mercado da esquina"></label>
-          <label class="campo-lista"><span>Valor total da nota (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Total dos itens (R$)</span><input id="notaav-total-itens" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Desconto (R$)</span><input id="notaav-desconto" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Valor pago (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
           <label class="campo-lista"><span>Data da compra</span><input id="notaav-data" type="date"></label>
           <label class="campo-lista"><span>Categoria nas Finanças</span><select id="notaav-categoria"></select></label>
           <label class="campo-lista"><span>De onde sai o abatimento</span><select id="notaav-forma">
@@ -318,7 +324,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 104 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 105 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -681,7 +687,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=104"></script>
-<script type="module" src="firebase.js?v=104"></script>
+<script src="app.js?v=105"></script>
+<script type="module" src="firebase.js?v=105"></script>
 </body>
 </html>

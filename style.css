@@ -257,3 +257,14 @@ body.organizando .resumo.clicavel{cursor:grab}
 .grade-planejamento{display:grid;grid-template-columns:minmax(220px,2fr) minmax(130px,.7fr) auto;gap:12px;align-items:end;margin:12px 0}
 @media (max-width:760px){.grade-planejamento{grid-template-columns:1fr 1fr}.grade-planejamento .planejamento-nome{grid-column:1/-1}.grade-planejamento .campo-botoes{grid-column:1/-1}}
 @media (max-width:520px){.grade-planejamento{grid-template-columns:1fr}}
+
+/* v105: previa clara da nota + desconto/valor pago */
+.nota-previa{margin:12px 0;border:1px solid var(--borda);border-radius:14px;padding:6px 14px 14px;background:#fbfefc}
+.nota-previa h3{margin:12px 0 4px}
+.nota-previa .nota-linha{align-items:center}
+.nota-resumo{margin-top:8px;padding-top:10px;border-top:2px solid var(--borda);display:grid;gap:5px}
+.nota-resumo-linha{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;overflow-wrap:break-word}
+.nota-resumo-linha strong{text-align:right;overflow-wrap:break-word}
+.nota-resumo-pago{font-size:1.08rem;font-weight:800;color:var(--verde)}
+.grade-nota-valores{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;margin:12px 0}
+@media (max-width:520px){.grade-nota-valores{grid-template-columns:1fr}.nota-resumo-linha strong{margin-left:auto}}
