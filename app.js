@@ -2228,9 +2228,31 @@ function normalizarCampoChaveNota(campo) {
 }
 // Itens da nota colados: "nome; quantidade; preço unitário; código" por linha.
 // Aceita ; | ou tab como separador e vírgula brasileira nos números.
+// v103: texto com cara de pagina da SEFAZ (selecionar tudo e copiar) vai
+// PRIMEIRO para o parser da SEFAZ; antes ele caia no formato manual e
+// gerava itens errados (codigo virando nome etc.), sem nunca tentar o outro.
 function parseItensNota(texto) {
-  const colados = parseItensNotaColados(texto);
-  return colados.length ? colados : parseTextoNotaSefaz(texto);
+  const bruto = String(texto || "");
+  const pareceSefaz = /qtde|qtd\.?\s*:|vl\.?\s*unit|valor\s+unit|c[óo]digo\s*:|danfe|documento\s+auxiliar|chave\s+de\s+acesso|qtd\.?\s*total\s+de\s+itens/i.test(bruto)
+    || /\t/.test(bruto);
+  if (pareceSefaz) {
+    const sefaz = parseTextoNotaSefaz(bruto);
+    return sefaz.length ? sefaz : parseItensNotaColados(bruto);
+  }
+  const colados = parseItensNotaColados(bruto);
+  return colados.length ? colados : parseTextoNotaSefaz(bruto);
+}
+const RE_NUM_NOTA = /^-?\d{1,3}(?:\.\d{3})*,\d+$|^-?\d+\.\d+$|^-?\d+$/;
+function ehNumeroNota(texto) {
+  return RE_NUM_NOTA.test(String(texto || "").trim().replace(/^R\$\s*/i, ""));
+}
+function nomeItemNotaValido(nome) {
+  const n = String(nome || "").trim();
+  if (n.length < 2 || !/[a-zA-ZÀ-ÿ]{2,}/.test(n)) return false;
+  if (/^(un|und|kg|g|lt|l|ml|pc|pct|cx|fd|mt|m|dz|par|kit)$/i.test(n)) return false;
+  if (/^(total|subtotal|desconto|descontos|acrescimo|acréscimo|valor|forma|pagamento|troco|tributo|tributos|quantidade|descricao|descrição|codigo|código|qtd|qtde|unidade|item|itens)$/i.test(n)) return false;
+  if (/qtd\.?\s*total\s+de\s+itens|valor\s+(total|a\s+pagar)|forma\s+de\s+pagamento|chave\s+de\s+acesso|documento\s+auxiliar|nota\s+fiscal\s+de\s+consumidor/i.test(n)) return false;
+  return true;
 }
 function parseItensNotaColados(texto) {
   return String(texto || "").split(/\r?\n/).map(linha => linha.trim()).filter(Boolean)
@@ -2238,10 +2260,13 @@ function parseItensNotaColados(texto) {
       const partes = linha.split(/[;|\t]/).map(x => x.trim());
       if (partes.length < 3) return null;
       const nome = partes[0];
-      const qtd = parseValorBR(partes[1]) || 1;
+      // Formato manual exige nome de verdade e qtd/preco numericos; linha de
+      // tabela da SEFAZ (codigo primeiro) nao pode virar item errado aqui.
+      if (!nomeItemNotaValido(nome) || !ehNumeroNota(partes[1]) || !ehNumeroNota(partes[2])) return null;
+      const qtd = parseValorBR(partes[1]);
       const preco = parseValorBR(partes[2]);
       const codigo = soDigitos(partes[3] || "");
-      if (!nome) return null;
+      if (!(qtd > 0) || qtd > 100000 || !(preco >= 0)) return null;
       return { id: uid(), nome, qtd, preco, codigo };
     }).filter(Boolean);
 }
@@ -2492,37 +2517,190 @@ function textoDaPaginaNota(html) {
     .replace(/<\/t[dh]>/gi, " ; ").replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/[ \t]+/g, " ");
 }
-// Interpreta o texto da pagina DANFE NFC-e colado/buscado. Formatos comuns:
-// "NOME (codigo) Qtd.: 1 UN: UN Vl. Unit.: 24,99 Vl. Total 24,99", o mesmo
-// sem o codigo entre parenteses, e linhas de tabela com celulas separadas
-// por ";" (codigo ; nome ; qtd ; unidade ; vl unitario ; vl total, ou
-// nome ; qtd ; unidade ; vl unitario ; vl total).
-function parseTextoNotaSefaz(texto) {
-  const limpo = /<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || "");
+// Interpreta o texto da pagina da NFC-e (SEFAZ-PR) copiado com "selecionar
+// tudo" ou buscado. A pagina real (tabResult) mostra cada item como:
+//   CEBOLA KG
+//   (Codigo: 3355)
+//   Qtde.:0,79 UN: Kg Vl. Unit.: 2,98
+//   2,35
+// cercado de loja/CNPJ no topo e totais/pagamento/tributos/chave embaixo.
+// v103 reconhece, ignorando todo o resto e devolvendo so produto, codigo,
+// quantidade e valor unitario:
+// 1) blocos com rotulos Qtde/Qtd/Quantidade + Vl. Unit (nome e codigo nas
+//    linhas anteriores, rotulos e valores podendo estar em linhas separadas);
+// 2) tabela com celulas separadas por tab/;/| (codigo, descricao, qtd, un,
+//    vl unit, vl total em qualquer ordem usual);
+// 3) DANFE numerico em uma ou duas linhas ("267 BUFFET QUILO" /
+//    "0,444 KG 45,00 19,98"; "001 14343 BUFFET" / "1 und X 43,900 43,90");
+// 4) celulas uma por linha (codigo/nome/qtd/unidade/preco/total em sequencia).
+// Quando ha valor total do item, confere qtd x unitario ~= total.
+const UNIDADES_NOTA = "UN|UND|UNID|KG|G|LT|L|ML|PC|PCT|CX|FD|MT|M|DZ|PAR|KIT|SC|BD|FR|AMP|TB";
+const RE_UNIDADE_NOTA = new RegExp("^(?:" + UNIDADES_NOTA + ")\\.?$", "i");
+function numeroNota(texto) {
+  return parseValorBR(String(texto || "").trim().replace(/^R\$\s*/i, ""));
+}
+function totalConfereNota(qtd, preco, total) {
+  if (!(total > 0)) return true;
+  return Math.abs(qtd * preco - total) <= Math.max(0.03, total * 0.01);
+}
+function limparNomeItemNota(nome) {
+  return String(nome || "")
+    .replace(/\(\s*c[óo]digo\s*:?\s*\d{1,14}\s*\)/gi, " ")
+    .replace(/\bc[óo]digo\s*:?\s*\d{1,14}\b/gi, " ")
+    .replace(/\s+/g, " ").replace(/^[-–—:;|]+|[-–—:;|]+$/g, "").trim();
+}
+function ehLinhaCabecalhoNota(linha) {
+  return /cnpj|danfe|documento\s+auxiliar|nota\s+fiscal|consumidor|descri[cç][aã]o|quantidade|forma\s+de\s+pagamento|chave\s+de\s+acesso|protocolo|emiss[aã]o|s[ée]rie|tributo|desconto|acr[ée]scimo|troco|valor\s+(total|a\s+pagar|pago)|qtd\.?\s*total|total\s+de\s+itens|inscri[cç][aã]o|telefone|cep\b|endere[cç]o|consulte|qr\s*code|via\s+consumidor|nfc-?e\s*n/i.test(linha);
+}
+// 1) Blocos com rotulos: acha "Qtde.: qtd UN: un Vl. Unit.: preco" no texto
+// inteiro (rotulo e valor podem estar em linhas diferentes) e volta nas
+// linhas anteriores para pegar nome e codigo do item.
+function parseNotaRotulos(limpo) {
   const itens = [];
-  const reDanfe = /([^\n;]{3,}?)(?:\s*\((\d{4,14})\))?\s*Qtd\.?:?\s*([\d.,]+)\s*(?:UN|Un\.?|unidade)?[^0-9\n]*Vl\.?\s*Unit\.?:?\s*([\d.,]+)/gi;
-  let m;
-  while ((m = reDanfe.exec(limpo)) !== null) {
-    const nome = m[1].replace(/\s+/g, " ").trim();
-    if (!nome || /total|desconto|pagamento/i.test(nome)) continue;
-    itens.push({ id: uid(), nome, qtd: parseValorBR(m[3]) || 1, preco: parseValorBR(m[4]), codigo: soDigitos(m[2] || "") });
+  const num = "\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+\\.\\d+|\\d+";
+  const re = new RegExp(
+    "(?:qtde|qtd|quantidade)\\.?\\s*:?\\s*(" + num + ")" +
+    "\\s*(?:un|unidade)?\\.?\\s*:?\\s*(?:" + UNIDADES_NOTA + ")?\\.?\\s*" +
+    "(?:vl\\.?|valor|vlr\\.?|v\\.)\\s*unit(?:[áa]rio)?\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + ")" +
+    "(?:\\s*(?:vl\\.?|valor|vlr\\.?)\\s*total\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + "))?",
+    "gi");
+  let m, fimAnterior = 0;
+  while ((m = re.exec(limpo)) !== null) {
+    const qtd = numeroNota(m[1]), preco = numeroNota(m[2]);
+    const trecho = limpo.slice(fimAnterior, m.index);
+    fimAnterior = re.lastIndex;
+    if (!(qtd > 0) || !(preco >= 0)) continue;
+    let codigo = "";
+    const mCod = trecho.match(/(?:c[óo]digo|cod\.?|ean|gtin)\s*:?\s*(\d{1,14})/i)
+      || trecho.match(/\((\d{4,14})\)/);
+    if (mCod) codigo = soDigitos(mCod[1]);
+    const linhas = trecho.split(/\r?\n|\t/).map(l => l.trim()).filter(Boolean);
+    let nome = "";
+    for (let i = linhas.length - 1; i >= 0 && !nome; i--) {
+      let linha = limparNomeItemNota(linhas[i]);
+      if (!linha || ehNumeroNota(linha) || ehLinhaCabecalhoNota(linha)) continue;
+      // "001 14343 BUFFET" (sequencia + codigo + nome) e "3355 CEBOLA KG"
+      let mm = linha.match(/^(\d{1,3})\s+(\d{4,14})\s+(.+)$/);
+      if (mm) { if (!codigo) codigo = mm[2]; linha = mm[3].trim(); }
+      else if ((mm = linha.match(/^(\d{4,14})\s*[-–]\s*(.+)$/))) { if (!codigo) codigo = mm[1]; linha = mm[2].trim(); }
+      if (nomeItemNotaValido(linha)) nome = linha;
+    }
+    if (!nome) continue;
+    itens.push({ id: uid(), nome, qtd, preco, codigo });
   }
-  if (itens.length) return itens;
+  return itens;
+}
+// 2) Tabela: celulas separadas por tab, ; ou |.
+function parseNotaTabela(limpo) {
+  const itens = [];
   limpo.split(/\r?\n/).forEach(linha => {
-    const partes = linha.split(/[;|\t]/).map(x => x.trim()).filter(Boolean);
+    if (!/[\t;|]/.test(linha)) return;
+    const partes = linha.split(/[\t;|]/).map(x => x.trim()).filter(Boolean);
     if (partes.length < 4) return;
-    // Nome = celula de texto mais longa que nao e rotulo/unidade.
+    if (/descri[cç][aã]o|quantidade/i.test(linha) && /qtd|qtde|vl|valor/i.test(linha)) return;
     const idxNome = partes.reduce((melhor, parte, i) =>
-      (/[a-zA-Z]{3,}/.test(parte) && !/^(un|kg|lt|ml|g|unidade|qtd|quantidade|total|desconto)$/i.test(parte)
+      (nomeItemNotaValido(limparNomeItemNota(parte)) && !ehLinhaCabecalhoNota(parte)
         && parte.length > (partes[melhor] || "").length) ? i : melhor, -1);
-    if (idxNome < 0 || /total|desconto|quantidade|descricao/i.test(partes[idxNome])) return;
-    const numsDepois = partes.slice(idxNome + 1).map(parseValorBR).filter(v => v > 0);
-    if (numsDepois.length < 2) return;
-    const qtd = numsDepois[0], preco = numsDepois[1];
-    const codigo = idxNome > 0 ? soDigitos(partes[idxNome - 1]) : "";
-    itens.push({ id: uid(), nome: partes[idxNome], qtd, preco, codigo: codigo.length >= 4 ? codigo : "" });
+    if (idxNome < 0) return;
+    const nome = limparNomeItemNota(partes[idxNome]);
+    let codigo = "";
+    if (idxNome > 0 && /^\d{1,14}$/.test(partes[idxNome - 1])) codigo = partes[idxNome - 1];
+    let resto = partes.slice(idxNome + 1);
+    // nome ; codigo ; qtd ; un ; preco ; total
+    if (resto.length >= 3 && /^\d{4,14}$/.test(resto[0])) { codigo = codigo || resto[0]; resto = resto.slice(1); }
+    const nums = resto.filter(p => ehNumeroNota(p)).map(numeroNota);
+    if (nums.length < 2) return;
+    const qtd = nums[0], preco = nums[1], total = nums.length >= 3 ? nums[2] : 0;
+    if (!(qtd > 0) || !(preco >= 0) || !totalConfereNota(qtd, preco, total)) return;
+    itens.push({ id: uid(), nome, qtd, preco, codigo });
   });
   return itens;
+}
+// 3) DANFE numerico, uma ou duas linhas, validando qtd x unitario = total.
+function parseNotaDanfe(limpo) {
+  const itens = [];
+  const linhas = limpo.split(/\r?\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const num = "\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+\\.\\d+|\\d+";
+  const reValores = new RegExp("^(" + num + ")\\s*(?:" + UNIDADES_NOTA + ")?\\.?\\s*(?:x|X)?\\s*(" + num + ")\\s+(" + num + ")$", "i");
+  const reLinha = new RegExp("^(.+?)\\s+(" + num + ")\\s+(?:" + UNIDADES_NOTA + ")\\.?\\s*(?:x|X)?\\s*(" + num + ")\\s+(" + num + ")$", "i");
+  const reLinhaSemUn = new RegExp("^(\\d{1,14})\\s+(.+?)\\s+(" + num + ")\\s+(" + num + ")\\s+(" + num + ")$", "i");
+  const separarCodigo = texto => {
+    let codigo = "", nome = limparNomeItemNota(texto);
+    let mm = nome.match(/^(\d{1,3})\s+(\d{4,14})\s+(.+)$/);
+    if (mm) { codigo = mm[2]; nome = mm[3].trim(); }
+    else if ((mm = nome.match(/^(\d{1,14})\s*[-–]\s*(.+)$/))) { codigo = mm[1]; nome = mm[2].trim(); }
+    else if ((mm = nome.match(/^(\d{1,14})\s+(.+)$/)) && nomeItemNotaValido(mm[2])) { codigo = mm[1]; nome = mm[2].trim(); }
+    return { codigo, nome };
+  };
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i];
+    if (ehLinhaCabecalhoNota(linha)) continue;
+    // duas linhas: nome (com codigo) em cima, valores embaixo
+    const mv = i + 1 < linhas.length ? linhas[i + 1].match(reValores) : null;
+    if (mv && !ehNumeroNota(linha)) {
+      const { codigo, nome } = separarCodigo(linha);
+      const qtd = numeroNota(mv[1]), preco = numeroNota(mv[2]), total = numeroNota(mv[3]);
+      if (nomeItemNotaValido(nome) && qtd > 0 && totalConfereNota(qtd, preco, total)) {
+        itens.push({ id: uid(), nome, qtd, preco, codigo });
+        i++;
+        continue;
+      }
+    }
+    const m1 = linha.match(reLinha) || linha.match(reLinhaSemUn);
+    if (m1) {
+      const bruto = m1.length === 6 ? m1[1] + " " + m1[2] : m1[1];
+      const { codigo, nome } = separarCodigo(bruto);
+      const qtd = numeroNota(m1[m1.length - 3]), preco = numeroNota(m1[m1.length - 2]), total = numeroNota(m1[m1.length - 1]);
+      if (nomeItemNotaValido(nome) && qtd > 0 && totalConfereNota(qtd, preco, total))
+        itens.push({ id: uid(), nome, qtd, preco, codigo });
+    }
+  }
+  return itens;
+}
+// 4) Celulas uma por linha, em sequencia repetida.
+function parseNotaCelulasPorLinha(limpo) {
+  const linhas = limpo.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const itens = [];
+  const ehCodigo = l => /^\d{1,14}$/.test(l || "");
+  for (let i = 0; i < linhas.length; i++) {
+    const janelas = [
+      { tam: 6, codigo: linhas[i], nome: linhas[i + 1], qtd: linhas[i + 2], un: linhas[i + 3], preco: linhas[i + 4], total: linhas[i + 5], ok: ehCodigo(linhas[i]) },
+      { tam: 6, codigo: linhas[i + 1], nome: linhas[i], qtd: linhas[i + 2], un: linhas[i + 3], preco: linhas[i + 4], total: linhas[i + 5], ok: ehCodigo(linhas[i + 1]) },
+      { tam: 5, codigo: "", nome: linhas[i], qtd: linhas[i + 1], un: linhas[i + 2], preco: linhas[i + 3], total: linhas[i + 4], ok: true }
+    ];
+    for (const j of janelas) {
+      if (!j.ok || !j.nome || !RE_UNIDADE_NOTA.test(j.un || "")) continue;
+      if (!nomeItemNotaValido(limparNomeItemNota(j.nome)) || ehLinhaCabecalhoNota(j.nome)) continue;
+      if (!ehNumeroNota(j.qtd) || !ehNumeroNota(j.preco) || !ehNumeroNota(j.total)) continue;
+      const qtd = numeroNota(j.qtd), preco = numeroNota(j.preco), total = numeroNota(j.total);
+      if (!(qtd > 0) || !totalConfereNota(qtd, preco, total)) continue;
+      itens.push({ id: uid(), nome: limparNomeItemNota(j.nome), qtd, preco, codigo: soDigitos(j.codigo || "") });
+      i += j.tam - 1;
+      break;
+    }
+  }
+  return itens;
+}
+function parseTextoNotaSefaz(texto) {
+  const limpo = (/<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || ""))
+    .replace(/\u00a0/g, " ").replace(/\r/g, "");
+  const candidatos = [parseNotaRotulos(limpo), parseNotaTabela(limpo),
+    parseNotaDanfe(limpo), parseNotaCelulasPorLinha(limpo)];
+  // Vale a estrategia que reconheceu mais itens (empate: a primeira).
+  return candidatos.reduce((melhor, atual) => atual.length > melhor.length ? atual : melhor, []);
+}
+// Lista otimizada reconhecida: so produto, quantidade, valor e codigo.
+function htmlPreviaItensNota(itens) {
+  if (!itens || !itens.length) return "";
+  const linhas = itens.map(i => `<div class="nota-linha"><div><span class="nome">${esc(i.nome)}</span>
+      <small>${esc(String(i.qtd).replace(".", ","))} × ${dinheiro(i.preco, "BRL")}${i.codigo ? " · código " + esc(i.codigo) : ""}</small></div>
+      <span class="diferenca">${dinheiro((Number(i.qtd) || 0) * (Number(i.preco) || 0), "BRL")}</span></div>`).join("");
+  return `<h3>Itens reconhecidos da nota (${itens.length})</h3>${linhas}
+    <p>Total dos itens: <strong>${dinheiro(totalItensLista(itens), "BRL")}</strong>. Confira produto, quantidade, valor e código antes de comparar/lançar.</p>`;
+}
+function mostrarPreviaItensNota(caixaId, itens) {
+  const caixa = caixaId && $(caixaId);
+  if (caixa) caixa.innerHTML = htmlPreviaItensNota(itens);
 }
 async function tentarPaginaNota(buscar, url) {
   let resp;
@@ -2576,6 +2754,7 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
     { autorizarProxy: (opcoes && opcoes.autorizarProxy) || (() => autorizarProxySefaz()) });
   if (r.ok) {
     if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(r.itens);
+    mostrarPreviaItensNota(ctx.previaId, r.itens);
     if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns), total " + dinheiro(totalItensLista(r.itens), "BRL") + ". Confira antes de comparar/lançar.";
     if (ctx.aoPreencher) ctx.aoPreencher(r.itens);
   } else if (ctx.status) {
@@ -2585,37 +2764,87 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
   }
   return r;
 }
-// Um toque: le o que foi copiado da nota oficial e ja interpreta os itens.
+// Um toque: le o que foi copiado da nota oficial (selecionar tudo) e ja
+// interpreta so os itens. Se o navegador negar o clipboard, nao perde nada:
+// instrui a colar manualmente no campo (que reconhece a nota inteira) e
+// deixa o campo focado para o colar.
 async function colarItensCopiados(ctx, lerClipboard) {
+  const instruirColarManual = motivo => {
+    if (ctx.status) ctx.status.textContent = "Não consegui ler o que foi copiado automaticamente. "
+      + "Toque no campo de itens abaixo e cole (segurar e tocar em Colar, ou Ctrl+V): "
+      + "pode colar a nota inteira, que o site reconhece só os itens.";
+    if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
+    return { ok: false, motivo, itens: [] };
+  };
   const ler = lerClipboard || (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.readText
     ? () => navigator.clipboard.readText() : null);
-  if (!ler) {
-    if (ctx.status) ctx.status.textContent = "Este navegador não liberou colar com um toque: cole o texto da nota no campo de itens abaixo.";
-    if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
-    return { ok: false, motivo: "sem-clipboard", itens: [] };
-  }
+  if (!ler) return instruirColarManual("sem-clipboard");
   let texto = "";
-  try { texto = await ler(); } catch (e) {
-    if (ctx.status) ctx.status.textContent = "Não consegui ler o que foi copiado: cole o texto da nota no campo de itens abaixo.";
-    return { ok: false, motivo: "clipboard-negado", itens: [] };
-  }
+  try { texto = await ler(); } catch (e) { return instruirColarManual("clipboard-negado"); }
+  if (!String(texto || "").trim()) return instruirColarManual("clipboard-vazio");
   const itens = parseItensNota(texto);
   if (!itens.length) {
-    if (ctx.status) ctx.status.textContent = "Não achei itens no texto copiado. Na nota oficial, copie a parte dos itens e toque de novo.";
+    // Preserva o texto copiado no campo para nao perder e poder ajustar.
+    if (ctx.campoItens) ctx.campoItens.value = texto;
+    if (ctx.status) ctx.status.textContent = "Não achei itens no texto copiado (ele ficou no campo abaixo). "
+      + "Na nota oficial, selecione tudo, copie e toque de novo.";
+    if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
     return { ok: false, motivo: "sem-itens-colados", itens: [] };
   }
   if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(itens);
-  if (ctx.status) ctx.status.textContent = "Itens colados e interpretados: " + itens.length + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ".";
+  ["nota-colar", "notaav-colar"].forEach(id => { const b = $(id); if (b && b.classList) b.classList.remove("aguardando-colar"); });
+  mostrarPreviaItensNota(ctx.previaId, itens);
+  if (ctx.status) ctx.status.textContent = "Itens reconhecidos da nota: " + itens.length + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ". Confira a lista abaixo.";
   if (ctx.aoPreencher) ctx.aoPreencher(itens);
   return { ok: true, itens };
 }
-function abrirNotaOficial(texto, campo) {
+// Colar manualmente a nota inteira no campo tambem reconhece e otimiza:
+// troca o texto colado pela lista so de itens e mostra a previa.
+function reconhecerItensColadosNoCampo(campo, previaId, status, aoPreencher) {
+  if (!campo) return [];
+  const itens = parseItensNota(campo.value);
+  if (!itens.length) { mostrarPreviaItensNota(previaId, []); return itens; }
+  const otimizado = itensParaTextoNota(itens);
+  if (campo.value.trim() !== otimizado) campo.value = otimizado;
+  mostrarPreviaItensNota(previaId, itens);
+  if (status) status.textContent = "Itens reconhecidos da nota: " + itens.length
+    + " item(ns), total " + dinheiro(totalItensLista(itens), "BRL") + ". Confira a lista abaixo.";
+  if (aoPreencher) aoPreencher(itens);
+  return itens;
+}
+// v104: um site NAO pode copiar o conteudo de outra aba/site (seguranca do
+// navegador). O mais perto possivel: abrir a nota oficial ja na pagina dos
+// itens com instrucao curta, e ao voltar destacar o botao de colar, que
+// reconhece a nota inteira e monta a lista otimizada com um toque.
+let aguardandoColarNota = null; // { statusId, botaoColarId }
+function abrirNotaOficial(texto, campo, statusId, botaoColarId) {
   if (campo) normalizarCampoChaveNota(campo);
   const url = urlOficialNota((campo && urlNotaQRGuardada(campo)) || texto);
   if (!url) { alert("Leia o QR Code ou cole a chave da nota primeiro."); return ""; }
+  aguardandoColarNota = { statusId: statusId || "", botaoColarId: botaoColarId || "" };
+  const status = statusId && $(statusId);
+  if (status) status.textContent = "Abrindo a nota oficial em outra aba: lá, selecione tudo e copie "
+    + "(segurar e tocar em Selecionar tudo > Copiar, ou Ctrl+A e Ctrl+C). "
+    + "Por segurança do navegador, este site não pode copiar o conteúdo da outra aba sozinho. "
+    + "Depois volte aqui e toque em “📋 Colar itens copiados”.";
   if (typeof window !== "undefined" && window.open) window.open(url, "_blank", "noopener");
   return url;
 }
+function aoVoltarParaColarNota() {
+  if (!aguardandoColarNota) return false;
+  const { statusId, botaoColarId } = aguardandoColarNota;
+  aguardandoColarNota = null;
+  const status = statusId && $(statusId);
+  if (status) status.textContent = "Voltou? Toque em “📋 Colar itens copiados” que eu reconheço a nota inteira e monto a lista otimizada.";
+  const botao = botaoColarId && $(botaoColarId);
+  if (botao) {
+    if (botao.classList) botao.classList.add("aguardando-colar");
+    if (botao.focus) botao.focus();
+  }
+  return true;
+}
+if (typeof window !== "undefined" && window.addEventListener)
+  window.addEventListener("focus", aoVoltarParaColarNota);
 
 // ---- Nota avulsa (v99): lancar a nota direto nas Financas ----
 let abaListaAtual = "listas"; // listas | nota
@@ -2761,6 +2990,7 @@ if ($("voltar-inicio-lista")) $("voltar-inicio-lista").onclick = () => abrirModu
 if ($("lista-atual")) $("lista-atual").onchange = () => {
   listaAtualId = $("lista-atual").value; limparFormularioItem();
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  mostrarPreviaItensNota("nota-previa", []);
   renderListaCompras(); aplicarPermissoes();
 };
 if ($("lista-criar")) $("lista-criar").onclick = () => {
@@ -2910,16 +3140,22 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
 if ($("lista-aba-btn-listas")) $("lista-aba-btn-listas").onclick = () => mostrarAbaLista("listas");
 if ($("lista-aba-btn-nota")) $("lista-aba-btn-nota").onclick = () => mostrarAbaLista("nota");
 if ($("nota-sefaz")) $("nota-sefaz").onclick = () => sincronizarItensSefaz(
-  { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status") });
-if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value, $("nota-chave"));
+  { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa" });
+if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value, $("nota-chave"), "nota-chave-status", "nota-colar");
 if ($("nota-colar")) $("nota-colar").onclick = () => colarItensCopiados(
-  { campoItens: $("nota-itens"), status: $("nota-chave-status") });
+  { campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa" });
 if ($("notaav-sefaz")) $("notaav-sefaz").onclick = () => sincronizarItensSefaz(
-  { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"),
+  { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa",
     aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
-if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value, $("notaav-chave"));
+if ($("notaav-abrir-oficial")) $("notaav-abrir-oficial").onclick = () => abrirNotaOficial($("notaav-chave").value, $("notaav-chave"), "notaav-status", "notaav-colar");
 if ($("notaav-colar")) $("notaav-colar").onclick = () => colarItensCopiados(
-  { campoItens: $("notaav-itens"), status: $("notaav-status"), aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+  { campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa", aoPreencher: itens => preencherTotalNotaAvulsa(itens) });
+// Colar a nota inteira direto no campo: reconhece e otimiza na hora.
+if ($("nota-itens")) $("nota-itens").onpaste = () => setTimeout(() =>
+  reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status")), 0);
+if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
+  reconhecerItensColadosNoCampo($("notaav-itens"), "notaav-previa", $("notaav-status"),
+    itens => preencherTotalNotaAvulsa(itens)), 0);
 if ($("notaav-chave")) $("notaav-chave").oninput = () => {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
   if (chave) statusNotaAvulsa("Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo.");
@@ -2931,6 +3167,7 @@ if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
   ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor"].forEach(id => { if ($(id)) $(id).value = ""; });
   urlsNotaQR["notaav-chave"] = "";
+  mostrarPreviaItensNota("notaav-previa", []);
   statusNotaAvulsa("");
 };
 // Identificação automática do produto pelo código (EAN).

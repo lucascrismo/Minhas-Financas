@@ -190,6 +190,7 @@ body.organizando .resumo.clicavel{cursor:grab}
 .lista-item .subtotal{font-weight:800;font-size:1.05rem;overflow-wrap:break-word}
 .lista-item.riscado .nome,.lista-item.riscado .subtotal{text-decoration:line-through;color:var(--suave)}
 .lista-item .acoes-item{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.aguardando-colar{outline:3px solid var(--destaque,#16a34a);outline-offset:2px;font-weight:800}
 .nota-linha{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;border-top:1px solid var(--borda)}
 .nota-linha .nome{font-weight:700;overflow-wrap:break-word}
 .nota-linha small{display:block;color:var(--suave);margin-top:2px;overflow-wrap:break-word}
