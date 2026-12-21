@@ -3,26 +3,49 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Minhas Finanças</title>
-<link rel="stylesheet" href="style.css?v=89">
+<title>Gestão Financeira</title>
+<link rel="stylesheet" href="style.css?v=90">
 </head>
 <body>
 <header class="topo">
   <div>
-    <h1>💰 Minhas Finanças</h1>
-    <p class="sub">Contas, cartões, faturas e lançamentos, num lugar só.</p>
+    <h1>💰 Gestão Financeira</h1>
+    <p class="sub">Finanças e lista de compras, num lugar só.</p>
   </div>
   <div id="conta" class="conta"></div>
 </header>
 
 <main class="w">
   <section id="sem-login" class="card centro" hidden>
-    <h2>Entre para ver suas finanças</h2>
+    <h2>Entre para continuar</h2>
     <p class="vazio">O acesso é com sua conta Google. Seus dados ficam guardados na nuvem e só quem você convidar consegue ver.</p>
     <button class="btn grande" id="btn-entrar">Entrar com Google</button>
   </section>
 
   <div id="app" hidden>
+    <section id="modulo-inicio">
+      <div class="card">
+        <h2>Escolha onde entrar</h2>
+        <p class="vazio">Dois módulos, um login só. O acesso de cada pessoa é ajustado por módulo na aba Dados das Finanças.</p>
+        <div class="modulos">
+          <button class="modulo-card" id="entrar-financas" type="button">
+            <span class="modulo-icone" aria-hidden="true">💰</span>
+            <span class="modulo-nome">Finanças</span>
+            <span class="modulo-desc">Contas, cartões, faturas, lançamentos e compromissos.</span>
+            <span class="modulo-acesso" id="acesso-financas"></span>
+          </button>
+          <button class="modulo-card" id="entrar-lista" type="button">
+            <span class="modulo-icone" aria-hidden="true">🛒</span>
+            <span class="modulo-nome">Lista de compras</span>
+            <span class="modulo-desc">Preço de prateleira somando em tempo real e conferência com a nota.</span>
+            <span class="modulo-acesso" id="acesso-lista"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="modulo-financas" hidden>
+      <p><button class="btn sec" id="voltar-inicio-financas" type="button">← Início</button></p>
     <nav class="abas">
       <button data-aba="painel" class="ativa">🏠 Painel</button>
       <button data-aba="contas">🏦 Contas</button>
@@ -181,10 +204,48 @@
         <div id="lista-membros"></div>
       </div>
     </section>
+    </div>
+
+    <section id="modulo-lista" hidden>
+      <p><button class="btn sec" id="voltar-inicio-lista" type="button">← Início</button></p>
+      <div class="card">
+        <div class="linha-titulo">
+          <h2>🛒 Lista de compras</h2>
+          <span class="chip" id="lista-permissao"></span>
+        </div>
+        <div class="grade-lista-topo">
+          <label class="campo-lista"><span>Lista atual</span><select id="lista-atual"></select></label>
+          <label class="campo-lista"><span>Nome da nova lista</span><input id="lista-nova-nome" placeholder="Ex.: Mercado da semana"></label>
+          <label class="campo-lista"><span>Mercado (opcional)</span><input id="lista-mercado" placeholder="Ex.: Muffato, Sam's Club"></label>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn" id="lista-criar" type="button">+ Nova lista</button><button class="btn perigo" id="lista-excluir" type="button">Excluir lista</button></span></div>
+        </div>
+        <div class="cards lista-totais" id="lista-totais"></div>
+        <h3 id="lista-item-titulo">Adicionar item</h3>
+        <div class="grade-item">
+          <label class="campo-lista item-nome"><span>Nome do produto</span><input id="item-nome" placeholder="Ex.: Arroz 5kg"></label>
+          <label class="campo-lista"><span>Quantidade</span><input id="item-qtd" type="text" inputmode="decimal" value="1"></label>
+          <label class="campo-lista"><span>Preço de prateleira (R$)</span><input id="item-preco" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Código de barras</span><input id="item-codigo" inputmode="numeric" placeholder="Digite ou leia com a câmera"></label>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="item-camera" type="button">📷 Ler código</button><button class="btn" id="item-salvar" type="button">Adicionar</button><button class="btn sec" id="item-cancelar-edicao" type="button" hidden>Cancelar edição</button></span></div>
+        </div>
+        <p class="vazio" id="item-ajuda">Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.</p>
+        <div id="lista-itens"></div>
+      </div>
+
+      <div class="card">
+        <h2>Conferir com a nota (NFC-e)</h2>
+        <p class="vazio">Cole a chave de acesso de 44 dígitos ou o conteúdo do QR Code da nota. A consulta direta à SEFAZ-PR pelo navegador pode ser barrada por CORS/captcha; por isso os itens da nota também podem ser colados abaixo, um por linha: <strong>nome; quantidade; preço unitário; código de barras</strong> (código opcional).</p>
+        <label class="campo-lista campo-cheio"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Cole a chave de 44 dígitos ou o link do QR Code"></label>
+        <p class="vazio" id="nota-chave-status"></p>
+        <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="nota-itens" rows="7" placeholder="Arroz 5kg; 1; 24,99; 7891234567890&#10;Leite 1L; 6; 4,79"></textarea></label>
+        <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
+        <div id="nota-resultado"></div>
+      </div>
+    </section>
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 89 · 18/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 90 · 20/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -532,7 +593,14 @@
   </div>
 </dialog>
 
-<script src="app.js?v=89"></script>
-<script type="module" src="firebase.js?v=89"></script>
+<dialog id="dlg-camera">
+  <h2>Ler código de barras</h2>
+  <p class="vazio" id="camera-status">Aponte a câmera para o código de barras do produto.</p>
+  <video id="camera-video" playsinline muted></video>
+  <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
+</dialog>
+
+<script src="app.js?v=90"></script>
+<script type="module" src="firebase.js?v=90"></script>
 </body>
 </html>
