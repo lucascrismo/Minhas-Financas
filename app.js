@@ -557,8 +557,23 @@ function dividasEContasDoMes(mes, visao, fim) {
   return { total: totalDividas + totalBoletos, totalDividas, totalBoletos, itens };
 }
 // Dialogo generico de detalhamento de quadrante (reusa o das previstas).
-function abrirDetalhePainel(titulo, itens, resumo, vazio) {
+// Detalhe aninhado (ex.: lista de cartoes -> lancamentos de um cartao)
+// guarda o nivel anterior na pilha e mostra "Voltar" (v98).
+let pilhaDetalhePainel = [];
+let detalhePainelAtual = null;
+function abrirDetalhePainel(titulo, itens, resumo, vazio, opcoes) {
+  if (opcoes && opcoes.aninhado && detalhePainelAtual) pilhaDetalhePainel.push(detalhePainelAtual);
+  else if (!opcoes || !opcoes.mantendoPilha) pilhaDetalhePainel = [];
+  detalhePainelAtual = { titulo, itens, resumo, vazio };
   $("dpr-titulo").textContent = titulo;
+  const btnVoltar = $("dpr-voltar");
+  if (btnVoltar) {
+    btnVoltar.hidden = !pilhaDetalhePainel.length;
+    btnVoltar.onclick = () => {
+      const anterior = pilhaDetalhePainel.pop();
+      if (anterior) abrirDetalhePainel(anterior.titulo, anterior.itens, anterior.resumo, anterior.vazio, { mantendoPilha: true });
+    };
+  }
   // Item com cartaoId+mesFatura (fatura de um cartao) e clicavel: abre
   // os lancamentos detalhados daquele cartao no mes (v97, 2o nivel).
   $("dpr-lista").innerHTML = itens && itens.length ? itens.map(i => `
@@ -566,12 +581,18 @@ function abrirDetalhePainel(titulo, itens, resumo, vazio) {
       <div class="direita"><span class="saldo">${i.valor == null ? "" : dinheiro(i.valor, i.moeda || "BRL")}</span></div></div>`).join("")
     : `<p class="vazio">${esc(vazio || "Nada por aqui neste período.")}</p>`;
   if ($("dpr-lista").querySelectorAll) [...$("dpr-lista").querySelectorAll("[data-fatura-detalhe]")].forEach(elF => {
-    const abrir = () => { const [cartaoId, mes] = elF.dataset.faturaDetalhe.split("|"); detalheFatura(cartaoId, mes); };
+    const abrir = () => { const [cartaoId, mes] = elF.dataset.faturaDetalhe.split("|"); detalheFatura(cartaoId, mes, { aninhado: true }); };
     elF.onclick = abrir;
     elF.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(); } };
   });
   $("dpr-resumo").textContent = resumo || "";
-  $("dlg-previsto").showModal();
+  const dlg = $("dlg-previsto");
+  if (!dlg.open) dlg.showModal();
+}
+function fecharDetalhePainel() {
+  pilhaDetalhePainel = [];
+  detalhePainelAtual = null;
+  $("dlg-previsto").close();
 }
 function saldoAte(conta, moeda, fim) {
   const inicial = saldosDaConta(conta).find(s => s.moeda === moeda);
@@ -802,12 +823,6 @@ function painel() {
         .map(c => ({ nome: c.nome, detalhe: nomeDoDono(c.dono), valor: Number(c.investido) || 0 })) };
     html += card("investido", "Guardado em investimento (R$)", dinheiro(investido, "BRL"), "Não entra no saldo em caixa até resgatar" + barraDeItens(detalhes.investido.itens));
   }
-  detalhes.contas = { titulo: "Contas", itens: contas.map(c => ({ nome: c.nome, detalhe: (TIPOS[c.tipo] || c.tipo) + " · " + nomeDoDono(c.dono) + (c.reservado ? " · reservado" : ""),
-    valor: moedasDaConta(c).includes("BRL") ? saldoAte(c, "BRL", fimPainel) : null })), vazio: "Cadastre a primeira na aba Contas." };
-  html += card("contas", "Contas", String(contas.length), (contas.map(c => esc(c.nome)).join(", ") || "Cadastre a primeira na aba Contas") + barraDeItens(contas.filter(c=>moedasDaConta(c).includes("BRL")).map(c=>({nome:c.nome,valor:Math.max(0,saldoAte(c,"BRL",fimPainel))}))));
-  detalhes.cartoes = { titulo: "Cartões", itens: cartoes.map(k => ({ nome: k.nome, detalhe: "fecha dia " + (k.fechamento || "?") + " · vence dia " + (k.vencimento || "?") + " · limite " + dinheiro(k.limite, "BRL") + " · disponível " + dinheiro(disponivelExibido(k), "BRL"), valor: saldoDevedor(k) })),
-    resumo: "Valor ao lado é o saldo devedor de cada cartão.", vazio: "Cadastre na aba Cartões." };
-  html += card("cartoes", "Cartões", String(cartoes.length), (cartoes.map(c => esc(c.nome)).join(", ") || "Cadastre na aba Cartões") + miniBarra(cartoes.map(k=>({nome:k.nome+" (devedor)",valor:Math.max(0,saldoDevedor(k)),cor:k.cor}))));
   detalhes.saiu = { titulo: "Gastos do mês " + periodo.rotulo, itens: itensFluxo("saiu"),
     resumo: `Total que saiu das contas ${periodo.rotulo}: ${dinheiro(tm.saiu, "BRL")} (débito, Pix, faturas pagas, uso Urbs e taxas; sem gasto no vale).`, vazio: "Nada saiu das contas neste período." };
   html += card("saiu", `Gastos do mês ${esc(periodo.rotulo)} (R$)`, `<span class="negativo">${dinheiro(tm.saiu, "BRL")}</span>`,
@@ -1014,7 +1029,7 @@ function itensDaFatura(cartao, mes) {
   itens.sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm - b.criadoEm || b.valor - a.valor);
   return itens;
 }
-function detalheFatura(cartaoId, mes) {
+function detalheFatura(cartaoId, mes, opcoes) {
   const cartao = cartaoPorId(cartaoId);
   if (!cartao) return;
   const itens = itensDaFatura(cartao, mes);
@@ -1026,7 +1041,7 @@ function detalheFatura(cartaoId, mes) {
   partes.push("falta " + dinheiro(f.falta, "BRL"));
   abrirDetalhePainel("Fatura " + cartao.nome + " · " + mesBR(mes), itens,
     partes.join(" · ") + " · vence dia " + (cartao.vencimento || "?"),
-    "Nenhum lançamento previsto nesta fatura.");
+    "Nenhum lançamento previsto nesta fatura.", opcoes);
 }
 function listaCartoes() {
   const cartoes = dados().cartoes;
@@ -3189,12 +3204,13 @@ $("dcb-salvar").onclick = () => {
   if (configIntegracaoViagem().ativo) sincronizarViagemAutomatico(false);
 };
 
-$("dpr-fechar").onclick = () => $("dlg-previsto").close();
-$("dpr-fechar-x").onclick = () => $("dlg-previsto").close();
+$("dpr-fechar").onclick = fecharDetalhePainel;
+$("dpr-fechar-x").onclick = fecharDetalhePainel;
+$("dlg-previsto").addEventListener("close", () => { pilhaDetalhePainel = []; detalhePainelAtual = null; });
 // Clicar fora (no fundo escuro) fecha o detalhamento
 $("dlg-previsto").addEventListener("click", e => {
   const r = $("dlg-previsto").getBoundingClientRect();
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $("dlg-previsto").close();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) fecharDetalhePainel();
 });
 
 // ---- Organizar quadrantes do painel (arrastar + ocultar, salvo no Firebase) ----
@@ -3216,10 +3232,12 @@ function idCard(rotulo) {
 // Credito" (faturas-credito-r) viraram um quadrante so. Quem tinha os
 // dois salvos fica com um, na posicao/nivel do primeiro deles, e so
 // oculto se os dois estavam ocultos.
+const QUADRANTES_REMOVIDOS = ["contas", "cartoes"]; // v98: sem serventia, fora do painel
 function migrarPainelCredito(cfg) {
-  const ordem = [...((cfg || {}).ordem || [])];
-  const ocultos = [...((cfg || {}).ocultos || [])];
+  const ordem = [...((cfg || {}).ordem || [])].filter(id => !QUADRANTES_REMOVIDOS.includes(id));
+  const ocultos = [...((cfg || {}).ocultos || [])].filter(id => !QUADRANTES_REMOVIDOS.includes(id));
   const niveisCfg = { ...((cfg || {}).niveis || {}) };
+  QUADRANTES_REMOVIDOS.forEach(id => delete niveisCfg[id]);
   const idxCred = ordem.indexOf("credito-periodo"), idxFat = ordem.indexOf("faturas-credito-r");
   if (idxCred >= 0) {
     const pos = idxFat >= 0 ? Math.min(idxCred, idxFat) : idxCred;
@@ -3300,11 +3318,15 @@ function salvarOrdemPainel() {
   let nivelPos = "Entradas";
   filhos.forEach(c => { if (c.classList && c.classList.contains("nivel-painel")) nivelPos = c.textContent; else if (c.dataset.card) dados().painel.niveis[c.dataset.card] = nivelPos; });
   const atuais = filhos.filter(c => c.dataset.card).map(c => c.dataset.card);
-  // v97: o quadrante antigo de compras nao volta como fantasma ao salvar
+  // v97/v98: quadrantes removidos nao voltam como fantasma ao salvar
   delete dados().painel.niveis["credito-periodo"];
-  if (Array.isArray(dados().painel.ocultos) && !(dados().painel.ocultos.includes("credito-periodo") && dados().painel.ocultos.includes("faturas-credito-r")))
-    dados().painel.ocultos = dados().painel.ocultos.filter(id => id !== "credito-periodo");
-  const antiga = (dados().painel.ordem || []).filter(id => id !== "credito-periodo");
+  QUADRANTES_REMOVIDOS.forEach(id => delete dados().painel.niveis[id]);
+  if (Array.isArray(dados().painel.ocultos)) {
+    dados().painel.ocultos = dados().painel.ocultos.filter(id => !QUADRANTES_REMOVIDOS.includes(id));
+    if (!(dados().painel.ocultos.includes("credito-periodo") && dados().painel.ocultos.includes("faturas-credito-r")))
+      dados().painel.ocultos = dados().painel.ocultos.filter(id => id !== "credito-periodo");
+  }
+  const antiga = (dados().painel.ordem || []).filter(id => id !== "credito-periodo" && !QUADRANTES_REMOVIDOS.includes(id));
   // Card condicional ausente agora (reservado, investimento...) nao perde o lugar
   antiga.forEach((id, i) => { if (!atuais.includes(id)) atuais.splice(Math.min(i, atuais.length), 0, id); });
   dados().painel.ordem = atuais;
