@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=106">
+<link rel="stylesheet" href="style.css?v=107">
 </head>
 <body>
 <header class="topo">
@@ -308,7 +308,10 @@
             <option value="refeicao">Refeição</option><option value="alimentacao">Alimentação</option>
           </select></label>
           <label class="campo-lista" id="notaav-cartao-box" hidden><span>Cartão de crédito</span><select id="notaav-cartao"></select></label>
-          <label class="campo-lista" id="notaav-fatura-box" hidden><span>Fatura (mês)</span><input id="notaav-fatura" type="month"></label>
+          <label class="campo-lista" id="notaav-parcelas-box" hidden><span>Parcelas</span><input id="notaav-parcelas" type="number" min="1" max="60" step="1" value="1" inputmode="numeric"></label>
+          <label class="campo-lista" id="notaav-valor-parcela-box" hidden><span>Valor de cada parcela (R$)</span><input id="notaav-valor-parcela" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista" id="notaav-fatura-box" hidden><span>Primeira parcela na fatura de</span><input id="notaav-fatura" type="month"></label>
+          <p class="vazio" id="notaav-credito-ajuda" hidden>Compra no crédito não sai do saldo agora: entra nas faturas. O valor pago acima (total − desconto) é o total parcelado; a parcela é calculada e pode ser editada se tiver juros.</p>
         </div>
         <div class="acoes"><button class="btn" id="notaav-lancar" type="button">Lançar nota nas Finanças</button><button class="btn sec" id="notaav-limpar" type="button">Limpar</button></div>
         <h3>Notas já lançadas</h3>
@@ -324,7 +327,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 106 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 107 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -687,7 +690,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=106"></script>
-<script type="module" src="firebase.js?v=106"></script>
+<script src="app.js?v=107"></script>
+<script type="module" src="firebase.js?v=107"></script>
 </body>
 </html>
