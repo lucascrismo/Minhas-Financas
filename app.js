@@ -2733,7 +2733,7 @@ if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if (
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
 
 
-// ---- Integração com o site de viagem (v95) ----
+// ---- Integração com o site de viagem (v95; v96: carteira de outra pessoa) ----
 // O site de viagem vive em outro projeto Firebase (ver firebase.js): aqui a
 // gente lê gastos pagos, despesas e conversões de lá e reconcilia com os
 // lançamentos daqui pelo ID de origem (origemViagemId), sem duplicar.
@@ -2754,6 +2754,51 @@ function configIntegracaoViagem() {
   return c;
 }
 const arredViagem = v => Math.round((Number(v) || 0) * 100) / 100;
+// v96: cada pessoa tem sua carteira na viagem, mas aqui as visões são
+// individuais. Carteira mapeada para "nao-sincronizar" não entra, não
+// atualiza e não apaga nada aqui — só sincroniza a carteira do dono da
+// integração, até habilitarem a conta da outra pessoa nas finanças.
+const NAO_SINCRONIZAR_VIAGEM = "nao-sincronizar";
+const normalizarNomeViagem = nome => String(nome || "").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+function carteiraDoDonoViagem(carteira, carteiras, nomeDono) {
+  if (!carteira) return false;
+  if (!Array.isArray(carteiras) || carteiras.length <= 1) return true;
+  const dono = normalizarNomeViagem(nomeDono).split(/\s+/)[0];
+  const nome = normalizarNomeViagem(carteira.nome);
+  if (!dono || !nome) return false;
+  return nome === dono || nome.startsWith(dono + " ") || nome.startsWith(dono + "·")
+    || nome.startsWith(dono + "-") || nome.startsWith(dono + "(");
+}
+// Padrão: carteira que não é do dono fica "Não sincronizar". Na primeira
+// vez (v96) isso vale mesmo se na v95 ela foi mapeada para uma conta daqui;
+// depois, a escolha salva na tela é respeitada (habilitar passa a entrar).
+function aplicarPadraoCarteirasViagem(cfg, carteiras, nomeDono) {
+  const lista = Array.isArray(carteiras) ? carteiras : [];
+  if (!cfg || !lista.length) return false;
+  if (lista.length > 1 && !lista.some(w => carteiraDoDonoViagem(w, lista, nomeDono)))
+    return false; // não deu para identificar a carteira do dono: não mexe
+  let mudou = false;
+  lista.forEach(w => {
+    if (carteiraDoDonoViagem(w, lista, nomeDono)) return;
+    if (!cfg.mapaCarteirasV96 || !Object.prototype.hasOwnProperty.call(cfg.mapaCarteiras, w.id)) {
+      if (cfg.mapaCarteiras[w.id] !== NAO_SINCRONIZAR_VIAGEM) {
+        cfg.mapaCarteiras[w.id] = NAO_SINCRONIZAR_VIAGEM; mudou = true;
+      }
+    }
+  });
+  if (!cfg.mapaCarteirasV96) { cfg.mapaCarteirasV96 = true; mudou = true; }
+  return mudou;
+}
+// Conta daqui para uma carteira da viagem; "" = não sincronizar essa carteira.
+function contaDaCarteiraViagem(cfg, carteiraId) {
+  if (!carteiraId) return cfg.contaPadraoId;
+  if (Object.prototype.hasOwnProperty.call(cfg.mapaCarteiras, carteiraId)) {
+    const valor = cfg.mapaCarteiras[carteiraId];
+    return valor === NAO_SINCRONIZAR_VIAGEM ? "" : valor;
+  }
+  return cfg.contaPadraoId;
+}
 function totalItemViagem(i) {
   return (i.totalFixo != null && i.totalFixo !== "") ? Number(i.totalFixo) || 0
     : (Number(i.qtd) || 0) * (Number(i.valor) || 0) * (Number(i.pax) || 1);
@@ -2768,6 +2813,13 @@ function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
   if (!semAcesso.has("gastos")) {
     (viagem.categorias || []).forEach(cat => (cat.itens || []).forEach(i => {
       if (!i.pago || i.secreto) return; // pendente/reservado/secreto não entra
+      // Item pago em reais não guarda de quem é; se um dia guardar carteira/
+      // pessoa e ela estiver em "Não sincronizar", também não entra aqui.
+      const carteiraItem = i.carteira || (i.res && i.res.w) || "";
+      const carteiraDaPessoa = carteiraItem ? null : (viagem.carteiras || []).find(w =>
+        normalizarNomeViagem(w.nome) === normalizarNomeViagem(i.dono || i.pessoa || ""));
+      if (carteiraItem && !contaDaCarteiraViagem(cfg, carteiraItem)) return;
+      if (carteiraDaPessoa && !contaDaCarteiraViagem(cfg, carteiraDaPessoa.id)) return;
       const valor = arredViagem(totalItemViagem(i));
       if (!(valor > 0) || !cfg.contaPadraoId) return;
       const origem = `viagem:${viagem.id}:gasto:${i.id}`;
@@ -2775,20 +2827,22 @@ function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
         origemViagemId: origem, tipo: "saida", forma: "outro", moeda: "BRL",
         descricao: String(i.nome || "Gasto da viagem"), valor, categoria: "Viagem",
         contaId: cfg.contaPadraoId, dono: donoDaConta(cfg.contaPadraoId),
-        obs: "Importado do site de viagem", data: null // sem data lá: mantém a daqui
+        obs: "Importado do site de viagem", data: null, // sem data lá: mantém a daqui
+        viagemCarteira: carteiraItem || (carteiraDaPessoa ? carteiraDaPessoa.id : "")
       });
     }));
   }
   if (!semAcesso.has("despesas")) {
     (viagem.despesas || []).forEach(d => {
       const usd = arredViagem(d.usd);
-      const contaId = cfg.mapaCarteiras[d.carteira] || cfg.contaPadraoId;
-      if (!(usd > 0) || !contaId) return;
+      const contaId = contaDaCarteiraViagem(cfg, d.carteira);
+      if (!(usd > 0) || !contaId) return; // carteira em "Não sincronizar" não entra
       const origem = `viagem:${viagem.id}:despesa:${d.id}`;
       desejados.set(origem, {
         origemViagemId: origem, tipo: "saida", forma: "outro", moeda: "USD",
         descricao: String(d.desc || d.cat || "Despesa na viagem"), valor: usd, categoria: "Viagem",
         contaId, dono: donoDaConta(contaId), data: d.data || opcoes.hoje,
+        viagemCarteira: d.carteira || "",
         obs: `Site de viagem: ${dinheiro(d.valor, d.moeda || "USD")}` +
           (Number(d.taxaUsd) ? ` · cotação p/ US$ ${d.taxaUsd}` : "") +
           (Number(d.brl) ? ` · ≈ ${dinheiro(d.brl, "BRL")}` : "")
@@ -2799,8 +2853,8 @@ function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
     (viagem.conversoes || []).forEach(v => {
       if (v.base || v.origemFinancas || String(v.id || "").startsWith("fin-")) return;
       const usd = Number(v.usd) || 0, cotacao = Number(v.cotacao) || 0;
-      const contaId = cfg.mapaCarteiras[v.carteira] || cfg.contaPadraoId;
-      if (!(usd > 0 && cotacao > 0) || !contaId) return;
+      const contaId = contaDaCarteiraViagem(cfg, v.carteira);
+      if (!(usd > 0 && cotacao > 0) || !contaId) return; // idem: outra pessoa não entra
       const origem = `viagem:${viagem.id}:conversao:${v.id}`;
       desejados.set(origem, {
         origemViagemId: origem, tipo: "cambio", data: v.data || opcoes.hoje,
@@ -2808,6 +2862,7 @@ function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
         moedaDestino: "USD", moedaOrigem: "BRL",
         valorOrigem: arredViagem(usd * cotacao), cambio: cotacao, taxaPct: 0, taxaValor: 0,
         contaId, categoria: "Câmbio", dono: donoDaConta(contaId),
+        viagemCarteira: v.carteira || "",
         pagoCartaoId: v.caixa ? "" : "viagem-fora-do-caixa",
         obs: "Importado do site de viagem"
       });
@@ -2819,8 +2874,9 @@ function lancamentosDesejadosViagem(viagem, cfg, opcoes) {
 // sincronizado que sumiu/desmarcou pago lá. Nada manual é tocado.
 function sincronizarDadosViagem(viagem, cfg, opcoes) {
   const lista = opcoes.lancamentos;
+  const padraoMudou = aplicarPadraoCarteirasViagem(cfg, viagem.carteiras, opcoes.nomeDono);
   const desejados = lancamentosDesejadosViagem(viagem, cfg, opcoes);
-  const resumo = { novos: 0, atualizados: 0, removidos: 0, baseline: 0, mudou: false };
+  const resumo = { novos: 0, atualizados: 0, removidos: 0, baseline: 0, mudou: padraoMudou };
   // Baseline por seção: se uma seção está sem acesso agora, a baseline dela
   // só é definida quando o acesso vier — senão, ao liberar, importaria tudo
   // que já estava pago lá e duplicaria o lançado à mão aqui.
@@ -2862,6 +2918,7 @@ function sincronizarDadosViagem(viagem, cfg, opcoes) {
     const l = lista[i];
     if (!l.origemViagemId || !l.origemViagemId.startsWith(`viagem:${viagem.id}:`)) continue;
     if (desejados.has(l.origemViagemId)) continue;
+    if (l.viagemCarteira && cfg.mapaCarteiras[l.viagemCarteira] === NAO_SINCRONIZAR_VIAGEM) continue;
     if (semAcesso.has(tipoAcesso(l.origemViagemId))) continue; // sem acesso lá: não apaga aqui
     lista.splice(i, 1); resumo.removidos++; resumo.mudou = true;
   }
@@ -2903,7 +2960,8 @@ async function sincronizarViagemAutomatico(manual) {
     const viagem = await window.fb.lerViagem(cfg.viagemId);
     if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
     const resumo = sincronizarDadosViagem(viagem, cfg,
-      { lancamentos: dados().lancamentos, contas: dados().contas, hoje: hoje(), dono: meuEmail() });
+      { lancamentos: dados().lancamentos, contas: dados().contas, hoje: hoje(), dono: meuEmail(),
+        nomeDono: (window.fb.usuario && window.fb.usuario.displayName) || nomeDaPessoa(meuEmail()) });
     if (resumo.mudou) window.fb.salvarDados(); // grava antes de enviar: erro no envio não perde a importação
     let enviadas = 0, erroEnvio = "";
     if (typeof window.fb.gravarConversaoViagem === "function") {
@@ -2945,17 +3003,26 @@ document.addEventListener("fb-viagem", () => { renderIntegracaoViagem(); tentarS
 document.addEventListener("fb-viagem-mudou", () => { if (configIntegracaoViagem().ativo) sincronizarViagemAutomatico(false); });
 
 let viagemRenderAssinatura = "";
-function contaSugeridaViagem(carteira) {
+function contaSugeridaViagem(carteira, carteiras) {
   const cfg = configIntegracaoViagem();
-  if (cfg.mapaCarteiras[carteira.id] && contaPorId(cfg.mapaCarteiras[carteira.id])) return cfg.mapaCarteiras[carteira.id];
+  if (Object.prototype.hasOwnProperty.call(cfg.mapaCarteiras, carteira.id)) {
+    const valor = cfg.mapaCarteiras[carteira.id];
+    return valor === NAO_SINCRONIZAR_VIAGEM || contaPorId(valor) ? valor : NAO_SINCRONIZAR_VIAGEM;
+  }
+  // Sem escolha salva: só a carteira do dono sugere conta; a de outra
+  // pessoa já nasce em "Não sincronizar".
+  if (!carteiraDoDonoViagem(carteira, carteiras, nomeDaPessoa(meuEmail())))
+    return NAO_SINCRONIZAR_VIAGEM;
   const comUsd = dados().contas.find(c => moedasDaConta(c).includes("USD"));
-  return comUsd ? comUsd.id : (dados().contas[0] || {}).id || "";
+  return comUsd ? comUsd.id : (dados().contas[0] || {}).id || NAO_SINCRONIZAR_VIAGEM;
 }
 function renderIntegracaoViagem() {
   const card = $("card-integracao-viagem"); if (!card) return;
   const cfg = configIntegracaoViagem();
   const fbv = (window.fb && window.fb.viagem) || { estado: "desconectado", viagens: [] };
   const viagens = fbv.viagens || [];
+  const viagemPadrao = viagens.find(v => v.id === cfg.viagemId) || viagens[0];
+  if (viagemPadrao) aplicarPadraoCarteirasViagem(cfg, viagemPadrao.carteiras, nomeDaPessoa(meuEmail()));
   const assinatura = JSON.stringify([fbv.estado, viagens.map(v => [v.id, (v.carteiras || []).map(w => w.id + w.nome)]),
     dados().contas.map(c => c.id + c.nome), cfg.viagemId, cfg.contaPadraoId, cfg.mapaCarteiras, cfg.ativo, cfg.importarExistentes]);
   const podeMexer = podeEditarSecao("dados");
@@ -2985,8 +3052,9 @@ function renderIntegracaoViagem() {
     ? `<div class="grade-viagem">` + carteiras.map(w =>
         `<label class="campo-lista"><span>Carteira “${esc(w.nome)}” da viagem cai em</span>` +
         `<select data-viagem-carteira="${esc(w.id)}">` +
+        `<option value="${NAO_SINCRONIZAR_VIAGEM}"${contaSugeridaViagem(w, carteiras) === NAO_SINCRONIZAR_VIAGEM ? " selected" : ""}>Não sincronizar</option>` +
         dados().contas.filter(c => !contaVale(c)).map(c =>
-          `<option value="${esc(c.id)}"${c.id === contaSugeridaViagem(w) ? " selected" : ""}>${esc(c.nome)} (${esc(moedasDaConta(c).join("/"))})</option>`).join("") +
+          `<option value="${esc(c.id)}"${c.id === contaSugeridaViagem(w, carteiras) ? " selected" : ""}>${esc(c.nome)} (${esc(moedasDaConta(c).join("/"))})</option>`).join("") +
         `</select></label>`).join("") + `</div>`
     : (fbv.estado === "conectado" ? `<p class="vazio">Nenhuma carteira em dólar encontrada nessa viagem.</p>` : "");
   $("viagem-ativo").checked = !!cfg.ativo;
@@ -3014,6 +3082,7 @@ function salvarConfigViagemUI() {
   document.querySelectorAll("[data-viagem-carteira]").forEach(sel => {
     cfg.mapaCarteiras[sel.dataset.viagemCarteira] = sel.value;
   });
+  cfg.mapaCarteirasV96 = true; // escolha da tela vale daqui em diante
   cfg.ativo = !!$("viagem-ativo").checked;
   cfg.importarExistentes = importar;
   window.fb.salvarDados();
