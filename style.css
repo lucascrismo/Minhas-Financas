@@ -279,3 +279,14 @@ body.organizando .resumo.clicavel{cursor:grab}
 #notaav-pagamentos-resumo{font-weight:700;overflow-wrap:break-word}
 #notaav-pagamentos-resumo.ok{color:var(--verde)}
 #notaav-pagamentos-resumo.erro{color:var(--perigo)}
+
+/* v109: anexar foto/print/PDF da nota (input de arquivo escondido) */
+.acoes-lista input[type="file"][hidden]{display:none}
+
+/* v111: lancar a compra direto da lista + textos limpos */
+.lancar-compra-lista{border-top:2px solid var(--borda);margin-top:16px;padding-top:6px}
+#nota-pagamentos-resumo{font-weight:700;overflow-wrap:break-word}
+#nota-pagamentos-resumo.ok{color:var(--verde)}
+#nota-pagamentos-resumo.erro{color:var(--perigo)}
+#nota-lancar-status.ok{color:var(--verde);font-weight:700}
+#nota-lancar-status.erro{color:var(--perigo);font-weight:700}

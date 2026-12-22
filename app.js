@@ -308,7 +308,7 @@ function renderCategorias() {
       const pct = Math.round(c.valor / total * 100), cor = CORES_CATEGORIA[c.nome] || "#94a3b8";
       return `<div class="categoria-linha clicavel" data-categoria="${esc(c.nome)}" title="Clique para ver os lançamentos de ${esc(c.nome)}"><span class="categoria-ponto" style="background:${cor}"></span><span class="categoria-nome">${esc(c.nome)}</span><span class="categoria-barra"><i style="width:${pct}%;background:${cor}"></i></span><strong>${dinheiro(c.valor, "BRL")}</strong><span class="categoria-pct">${pct}%</span></div>`;
     }).join("")}
-    <p class="vazio">Clique numa categoria pra ver lançamento por lançamento, com cartão/conta. Maior gasto do período: <strong>${esc(maior.nome)}</strong>, ${dinheiro(maior.valor, "BRL")} (${Math.round(maior.valor / total * 100)}% de tudo).</p></div></div>`;
+    <p class="vazio">Maior gasto: <strong>${esc(maior.nome)}</strong>, ${dinheiro(maior.valor, "BRL")} (${Math.round(maior.valor / total * 100)}% de tudo).</p></div></div>`;
   if (caixa.querySelectorAll) caixa.querySelectorAll(".categoria-linha").forEach(el => { el.onclick = () => detalheCategoria(el.dataset.categoria); });
 }
 function detalheCategoria(nome) {
@@ -503,7 +503,7 @@ function renderCasa() {
   caixa.innerHTML = CASA_GRUPOS.map(([grupo, nomes]) =>
     `<h3>${esc(grupo)}</h3>` + nomes.map(nome => {
       const it = itensCasa().find(x => x.nome === nome) || {};
-      return `<div class="item"><div><span class="nome">${esc(nome)}</span><small>valor mensal (0 = não se aplica)</small></div><div class="direita"><input data-casa="${esc(nome)}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(it.mensal) || 0}" ${podeEditarSecao("casa") ? "" : "disabled"}></div></div>`;
+      return `<div class="item"><div><span class="nome">${esc(nome)}</span></div><div class="direita"><input data-casa="${esc(nome)}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(it.mensal) || 0}" ${podeEditarSecao("casa") ? "" : "disabled"}></div></div>`;
     }).join("")
   ).join("") + `<p><strong>Total mensal da casa: ${dinheiro(totalCasaMensal(), "BRL")}</strong> — soma nas contas previstas quando maior que zero.</p>`;
   const btnSalvarCasa = $("salvar-casa"); if (btnSalvarCasa) btnSalvarCasa.disabled = !podeEditarSecao("casa");
@@ -771,7 +771,7 @@ function painel() {
     html += card(chave, `Saldo ${esc(c.nome)} (R$)`, `<span class="positivo">${dinheiro(saldoBolso(c, "refeicao", fimPainel) + saldoBolso(c, "alimentacao", fimPainel), "BRL")}</span>`,
       `Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}` + miniBarra([{nome:"Refeição",valor:saldoBolso(c,"refeicao",fimPainel),cor:"#22c55e"},{nome:"Alimentação",valor:saldoBolso(c,"alimentacao",fimPainel),cor:"#f59e0b"}]));
   }); else {
-    detalhes["sodexo-vazio"] = { titulo: "Saldo Sodexo", itens: [], vazio: "Cadastre a conta Sodexo como Benefício (vale) na aba Contas, com os saldos de refeição e alimentação separados." };
+    detalhes["sodexo-vazio"] = { titulo: "Saldo Sodexo", itens: [], vazio: "Nenhum vale cadastrado." };
     html += card("sodexo-vazio", "Saldo Sodexo (R$)", "R$ 0,00", "Cadastre a conta Sodexo como Benefício (vale) na aba Contas");
   }
   detalhes.urbs = { titulo: "Saldo Urbs", resumo: `Saldo atual do cartão de transporte: ${dinheiro(saldoTransporte(), "BRL")} (saldo inicial ${dinheiro((dados().transporte || {}).saldoInicial, "BRL")} + compras de saldo − usos).`,
@@ -780,20 +780,20 @@ function painel() {
       .map(l => ({ nome: l.descricao || (l.tipo === "transporte_compra" ? "Compra de saldo" : "Uso Urbs"),
         detalhe: dataBR(l.data) + (l.tipo === "transporte_compra" ? " · compra de saldo (taxa " + dinheiro(l.taxa, "BRL") + " fora do saldo)" : " · uso/passagem"),
         valor: l.tipo === "transporte_compra" ? (Number(l.valorSaldo) || 0) : -(Number(l.valor) || 0) })),
-    vazio: "Nenhuma compra ou uso de transporte lançado ainda." };
+    vazio: "Nada lançado." };
   const urbsEntradas = (Number((dados().transporte||{}).saldoInicial)||0) + lancamentos().filter(l=>l.tipo==="transporte_compra").reduce((s2,l)=>s2+(Number(l.valorSaldo)||0),0);
   const urbsUsado = lancamentos().filter(l=>l.tipo==="transporte_uso").reduce((s2,l)=>s2+(Number(l.valor)||0),0);
   html += card("urbs", "Saldo Urbs (R$)", `<span class="positivo">${dinheiro(saldoTransporte(), "BRL")}</span>`,
     (urbsEntradas>0 ? `Abastecido ${dinheiro(urbsEntradas,"BRL")} · usado ${dinheiro(urbsUsado,"BRL")}` : "") + miniBarra([{nome:"Saldo restante",valor:Math.max(0,saldoTransporte()),cor:"#22c55e"},{nome:"Ja usado",valor:urbsUsado,cor:"#eab308"}]));
   detalhes.previsto = { titulo: "Contas previstas em " + mesBR(proxMes), itens: previsto.itens,
-    resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas e Pix como estavam no fim do período; boletos e assinaturas pelo cadastro atual, respeitando o mês de início de cada um." : ""}`,
-    vazio: "Nada previsto ainda. Cadastre boletos, assinaturas e dívidas na aba Compromissos e elas aparecem aqui." };
+    resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas/Pix do período; boletos/assinaturas atuais." : ""}`,
+    vazio: "Nada previsto." };
   html += card("previsto", `Contas previstas em ${mesBR(proxMes)} (R$)`, dinheiro(previsto.total, "BRL"),
     miniBarra(previsto.itens.map((i,idx)=>({nome:i.nome,valor:i.valor,cor:["#06b6d4","#b3261e","#eab308","#22c55e","#a855f7","#f97316"][idx%6]}))),
     ` id="card-previsto"`);
   detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar pro mês que vem" : "Folga pro mês que vem", itens: previsto.itens,
-    resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") + " (o salário que entrar cobre o resto)" : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
-    vazio: "Nada previsto pro mês que vem ainda." };
+    resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
+    vazio: "Nada previsto." };
   html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar em " + mesBR(proxMes) + " (R$)" : "Folga em " + mesBR(proxMes) + " (R$)"}`,
     `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</span>`,
     faltaCompletar > 0.004
@@ -1118,9 +1118,8 @@ function abrirCartao(id) {
 function ajustarContaVale() {
   const vale = $("dc-tipo").value === "beneficio";
   $("dc-sodexo-box").hidden = !vale;
-  $("dc-sodexo-ajuda").hidden = !vale;
   // Vale so tem os dois bolsos: some saldo por moeda, investimento e reservado
-  ["dc-saldos-ajuda", "dc-saldos", "dc-add-moeda", "dc-investido-box", "dc-investido-ajuda", "dc-reservado-box", "dc-reservado-para-box"]
+  ["dc-saldos-ajuda", "dc-saldos", "dc-add-moeda", "dc-investido-box", "dc-reservado-box", "dc-reservado-para-box"]
     .forEach(id => { const e = $(id); if (e) e.hidden = vale; });
 }
 $("dc-tipo").onchange = ajustarContaVale;
@@ -1295,7 +1294,7 @@ function listaLancamentos() {
     .filter(l => !busca || [l.descricao, l.categoria, l.obs, (cartaoPorId(l.cartaoId) || {}).nome, (contaPorId(l.contaId) || {}).nome].join(" ").toLowerCase().includes(busca))
     .sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0) || b._idx - a._idx);
   if (!lista.length) {
-    $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês. Lance entradas com a origem do dinheiro e gastos no débito/Pix: o saldo da conta se mexe sozinho.</p>`;
+    $("lista-lancamentos").innerHTML = `<p class="vazio">Nenhum lançamento neste mês.</p>`;
     return;
   }
   $("lista-lancamentos").innerHTML = lista.map(l => {
@@ -1375,25 +1374,11 @@ function ajustarFormularioLanc() {
   const contaSel = contaPorId($("dl-conta").value);
   $("dl-bolso-box").hidden = ehEstorno || urbs || !(contaVale(contaSel) && (forma === "beneficio" || tipo === "entrada"));
   $("dl-credito-box").hidden = !(credito || tipo === "pix_credito");
-  $("dl-credito-ajuda").hidden = !credito;
   $("dl-conta-rotulo").textContent = tipo === "transferencia" ? "Conta de origem"
     : tipo === "entrada" ? "Entrou em qual conta"
     : saque ? "Saque de qual conta"
     : pix ? "Pix saiu de qual conta"
     : "Saiu de qual conta";
-  const ajudas = {
-    pix: pixMinha ? "Pix pra uma das tuas contas é transferência: sai de uma e entra na outra, sem contar como gasto."
-      : "Pix pra terceiros: o valor sai da conta escolhida e conta como gasto.",
-    debito: "Débito: sai do saldo da conta na hora.",
-    credito: "",
-    dinheiro: "Dinheiro em espécie: sai da conta/carteira escolhida. Se você guarda espécie numa conta cadastrada, escolha ela.",
-    beneficio: "Vale/benefício: sai do saldo do vale escolhido.",
-    transporte: "Transporte (Urbs): desconta do saldo do cartão Urbs (saldo atual " + dinheiro(saldoTransporte(), "BRL") + "), conta como gasto de transporte e não sai de nenhuma conta bancária.",
-    saque: "Saque: sai da conta e vira dinheiro na mão. Se tiver uma conta de dinheiro cadastrada, escolha ela como destino e o valor entra lá, sem contar como gasto.",
-    outro: "Sai do saldo da conta escolhida."
-  };
-  $("dl-forma-ajuda").textContent = tipo === "saida" ? (ajudas[forma] || "") : "";
-  $("dl-forma-ajuda").hidden = tipo !== "saida" || credito;
   if (tipo !== "transferencia" && (CATEGORIAS[tipo] || CATEGORIAS.entrada)) {
     const atual = $("dl-categoria").value;
     $("dl-categoria").innerHTML = (CATEGORIAS[tipo] || CATEGORIAS.entrada).map(c => `<option>${esc(c)}</option>`).join("");
@@ -1619,7 +1604,7 @@ function atualizarResumoPix() {
   const n = Math.max(1, Number($("dpx-parcelas").value) || 1);
   $("dpx-resumo").textContent = recebido > 0 && total > 0
     ? `Entra ${dinheiro(recebido, "BRL")} na conta e você paga ${dinheiro(total, "BRL")} em ${n}x de ${dinheiro(total / n, "BRL")}${total > recebido ? " (juros de " + dinheiro(total - recebido, "BRL") + ")" : ""}.`
-    : "Informe quanto entra na conta e o total que você vai pagar (com juros): a parcela aparece aqui.";
+    : "";
 }
 $("novo-pix-credito").onclick = () => {
   $("dpx-conta").innerHTML = dados().contas.filter(c => !contaReservada(c))
@@ -1686,7 +1671,7 @@ function listaCompromissos() {
   const assin = compromissos().filter(c => c.tipo === "assinatura" && c.ativo !== false && compromissoValeNoMes(c, mesAtual()));
   $("resumo-assinaturas").textContent = assin.length
     ? `Assinaturas ativas: ${assin.length} · ${dinheiro(assin.reduce((s, c) => s + (Number(c.valor) || 0), 0), "BRL")} por mês no total (inclui as embutidas em outra fatura). Cartão de crédito não entra aqui: ele tem a aba Cartões.`
-    : "Cadastre contas da casa (água, luz, telefone, faculdade), acordos e assinaturas. Cartão de crédito não entra aqui: ele tem a aba Cartões.";
+    : "Nada cadastrado.";
   listaPixCredito();
   const periodoC = periodoCompromissos();
   const secoes = [
@@ -1894,7 +1879,7 @@ function listaTransporte() {
       <div class="direita"><span class="saldo ${l.tipo === "transporte_compra" ? "positivo" : "negativo"}">${l.tipo === "transporte_compra" ? "+" + dinheiro(l.valorSaldo, "BRL") : "−" + dinheiro(l.valor, "BRL")}</span>
       <button class="editar" data-transp-excluir="${esc(l.id)}" ${podeEditarSecao("transporte") ? "" : "disabled"}>Excluir</button></div>
     </div>`).join("")
-    : `<p class="vazio">Nenhuma compra de saldo ainda. Cadastre a conta de onde você paga (ex.: Banco do Brasil) na aba Contas e depois compre saldo aqui.</p>`;
+    : `<p class="vazio">Nenhuma compra de saldo ainda.</p>`;
   document.querySelectorAll("[data-transp-excluir]").forEach(b => b.onclick = () => {
     if (!confirm("Excluir este movimento de transporte?")) return;
     dados().lancamentos = lancamentos().filter(x => x.id !== b.dataset.transpExcluir);
@@ -2006,7 +1991,7 @@ function aplicarPermissoes() {
   if (carregando) {
     if (!alvo && !temAcessoLista()) {
       carregando.hidden = false;
-      carregando.textContent = "Você ainda não tem acesso a nenhum módulo. Peça ao dono do espaço para liberar seu acesso.";
+      carregando.textContent = "Sem acesso. Peça liberação ao dono.";
     } else if (String(carregando.textContent || "").startsWith("Você ainda não tem acesso")) {
       carregando.hidden = true;
     }
@@ -2028,10 +2013,13 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-anexar", "nota-anexo-arquivo", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-anexar", "nota-anexo-arquivo", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar", "nota-descricao", "nota-data", "nota-categoria", "nota-parte", "nota-pagamento-adicionar", "nota-lancar",
      "notaav-chave", "notaav-qr", "notaav-anexar", "notaav-anexo-arquivo", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
      "notaav-total-itens", "notaav-desconto", "notaav-parte", "notaav-categoria", "notaav-pagamento-adicionar", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
+  if (compraListaLancada())
+    ["nota-descricao", "nota-data", "nota-categoria", "nota-parte", "nota-pagamento-adicionar", "nota-lancar"]
+      .forEach(id => { const el = $(id); if (el) el.disabled = true; });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
     if (caixaLista && caixaLista.querySelectorAll)
@@ -2081,7 +2069,7 @@ function listaMembros() {
       : gradePermissoes(e);
     return `<div class="membro-permissoes">${cabeca}${corpo}</div>`;
   }).join("") + (dono && permissoesErro
-    ? `<p class="vazio">Não consegui carregar as permissões atuais (${esc(permissoesErro)}). Confira se as regras do Firestore já foram publicadas e recarregue a página antes de salvar.</p>` : "");
+    ? `<p class="vazio">Permissões não carregaram (${esc(permissoesErro)}). Recarregue a página.</p>` : "");
   $("convidar").disabled = !dono;
   $("convidar").hidden = !dono;
   const campoConvite = $("convite-email");
@@ -2135,7 +2123,7 @@ $("convidar").onclick = async () => {
     $("convite-email").value = "";
     permissoesMembros = null;
     listaMembros();
-    alert("Convite registrado. Quando a pessoa entrar no site com esse e-mail do Google, cai neste espaço.");
+    alert("Convite registrado.");
   } catch (e) { alert("Não consegui convidar: " + e.message); }
 };
 
@@ -2340,8 +2328,8 @@ function renderListaCompras() {
   const caixaItens = $("lista-itens");
   if (planejamento && $("planejamento-lista") && typeof $("planejamento-lista").after === "function" && caixaItens)
     $("planejamento-lista").after(caixaItens);
-  else if (!planejamento && $("item-ajuda") && typeof $("item-ajuda").after === "function" && caixaItens)
-    $("item-ajuda").after(caixaItens);
+  else if (!planejamento && $("item-codigo-status") && typeof $("item-codigo-status").after === "function" && caixaItens)
+    $("item-codigo-status").after(caixaItens);
   const unidadesCarrinho = itens.filter(i => i.pego).reduce((s, i) => s + (Number(i.qtd) || 0), 0);
   $("lista-totais").innerHTML = (avulsa ? [
     ["Total da compra", dinheiro(pegos, "BRL"), "somando pelo preço de prateleira"],
@@ -2363,15 +2351,10 @@ function renderListaCompras() {
   }
   if (!itemEditandoId && $("lista-item-titulo"))
     $("lista-item-titulo").textContent = avulsa ? "Registrar produto que pegou" : "Adicionar item";
-  if ($("item-ajuda")) $("item-ajuda").textContent = avulsa
-    ? "Compra avulsa: leia o código de barras ou digite código, nome, quantidade e preço da prateleira de cada produto ao pegar — o total soma na hora. Repetir o mesmo código soma na quantidade. No fim, confira com a nota abaixo."
-    : planejamento
-      ? "No mercado: bipar o código ou editar o item planejado para pôr o preço da prateleira, e marcar a caixinha ao pegar. No fim, confira com a nota abaixo."
-      : "Informe o preço que está na prateleira. Ao pegar o produto, marque a caixinha: o item risca e o total dos pegos atualiza na hora.";
   $("lista-itens").innerHTML = !atual
-    ? `<p class="vazio">Crie a primeira lista acima para começar do zero.</p>`
+    ? `<p class="vazio">Nenhuma lista ainda.</p>`
     : !itens.length
-      ? `<p class="vazio">${avulsa ? "Carrinho vazio: registre o primeiro produto que pegar, com código de barras e preço da prateleira." : planejamento ? "Nenhum item planejado ainda: digite arroz, feijão, leite… no campo acima." : "Lista vazia: adicione o primeiro item com o preço da prateleira."}</p>`
+      ? `<p class="vazio">${avulsa ? "Carrinho vazio." : planejamento ? "Nenhum item planejado." : "Lista vazia."}</p>`
       : itens.map(i => {
           const hist = ultimoPrecoProduto(i, atual.id);
           return `<div class="lista-item${(avulsa ? !i.pego : i.pego) ? " riscado" : ""}">
@@ -2401,6 +2384,7 @@ function renderListaCompras() {
   if ((nota.itens || []).length && document.activeElement !== campoItens)
     mostrarPreviaItensNota("nota-previa", nota.itens, resumoSalvo);
   atualizarStatusChave();
+  prepararLancamentoLista();
   const caixa = $("lista-itens");
   if (caixa.querySelectorAll) {
     caixa.querySelectorAll("[data-item-pego]").forEach(el => { el.onchange = () => alternarItemPego(el.dataset.itemPego, el.checked); });
@@ -2415,9 +2399,7 @@ function atualizarStatusChave() {
   const texto = campo.value.trim();
   if (!texto) { status.textContent = ""; return; }
   const chave = extrairChaveNFCe(texto);
-  status.textContent = chave
-    ? "Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo."
-    : "Não achei uma chave de 44 dígitos nesse texto. Confira a chave/QR Code ou cole só os itens da nota abaixo.";
+  status.textContent = chave ? "Chave reconhecida." : "Chave inválida.";
 }
 function limparFormularioItem() {
   itemEditandoId = "";
@@ -2459,7 +2441,7 @@ function excluirItemLista(id) {
 function renderComparacaoNota(resultado) {
   const caixa = $("nota-resultado"); if (!caixa) return;
   if (!resultado.linhas.length) {
-    caixa.innerHTML = `<p class="vazio">Cole os itens da nota acima (um por linha) e clique em comparar.</p>`;
+    caixa.innerHTML = `<p class="vazio">Sem itens da nota.</p>`;
     return;
   }
   const linhas = resultado.linhas.map(l => {
@@ -2479,8 +2461,8 @@ function renderComparacaoNota(resultado) {
   caixa.innerHTML = `<h3>Resultado da conferência</h3>
     <p>Total dos itens da nota: <strong>${dinheiro(resultado.totalItensNota ?? resultado.totalNota, "BRL")}</strong>${resultado.descontoNota > 0.004 ? " · desconto: <strong>−" + dinheiro(resultado.descontoNota, "BRL") + "</strong>" : ""}${resultado.acrescimoNota > 0.004 ? " · acréscimo: <strong>" + dinheiro(resultado.acrescimoNota, "BRL") + "</strong>" : ""} · valor pago: <strong>${dinheiro(resultado.valorPagoNota ?? resultado.totalNota, "BRL")}</strong> · pelos preços de prateleira dos itens casados: <strong>${dinheiro(resultado.totalPrateleiraCasados, "BRL")}</strong>.</p>
     ${resultado.totalAMais > 0.004
-      ? `<p class="diferenca-mais"><strong>Itens saíram ${dinheiro(resultado.totalAMais, "BRL")} a mais</strong> do que os preços de prateleira nos itens destacados${resultado.descontoNota > 0.004 ? "; com o desconto da nota, o a mais líquido é <strong>" + dinheiro(resultado.totalAMaisLiquido, "BRL") + "</strong>" : ""}. Guarde a nota e a foto da etiqueta para reivindicar a diferença no mercado.</p>`
-      : `<p class="diferenca-menos"><strong>Nenhum item saiu mais caro que a prateleira.</strong></p>`}
+      ? `<p class="diferenca-mais"><strong>Itens saíram ${dinheiro(resultado.totalAMais, "BRL")} a mais</strong> do que os preços de prateleira nos itens destacados${resultado.descontoNota > 0.004 ? "; a mais líquido: <strong>" + dinheiro(resultado.totalAMaisLiquido, "BRL") + "</strong>" : ""}.</p>`
+      : `<p class="diferenca-menos"><strong>Nada mais caro que a prateleira.</strong></p>`}
     ${resultado.totalAMenos < -0.004 ? `<p>Itens mais baratos na nota somaram ${dinheiro(-resultado.totalAMenos, "BRL")} a menos.</p>` : ""}
     ${linhas}${fora}`;
 }
@@ -2514,10 +2496,7 @@ function proxySefazAutorizado() {
 function autorizarProxySefaz() {
   if (proxySefazAutorizado()) return true;
   const ok = typeof confirm !== "undefined" && confirm(
-    "A SEFAZ bloqueia a leitura direta dos itens por este site.\n\n" +
-    "Para buscar automaticamente, o link da nota precisa passar por um serviço intermediário público (corsproxy.link). " +
-    "Ele verá o link da nota e poderá ver os itens e o CPF, se a nota tiver.\n\n" +
-    "Autorizar a busca automática por esse intermediário? (fica autorizado neste aparelho; sem autorizar, você pode abrir a nota oficial, copiar os itens e colar aqui)");
+    "Buscar via intermediário público (corsproxy.link)? Ele verá o link e poderá ver itens/CPF da nota.");
   if (ok) { try { if (typeof localStorage !== "undefined") localStorage.setItem("sefaz-proxy-autorizado", "1"); } catch (e) {} }
   return !!ok;
 }
@@ -2930,7 +2909,7 @@ function htmlPreviaItensNota(itens, resumo) {
       ${r.acrescimo > 0.004 ? `<div class="nota-resumo-linha"><span>Acréscimo</span><strong>${dinheiro(r.acrescimo, "BRL")}</strong></div>` : ""}
       <div class="nota-resumo-linha nota-resumo-pago"><span>Valor pago</span><strong>${dinheiro(r.valorPago, "BRL")}</strong></div>
     </div>
-    <p class="vazio">Confira produto, quantidade e preço de cada item. É o valor pago que abate nas Finanças.</p></div>`;
+    </div>`;
 }
 function mostrarPreviaItensNota(caixaId, itens, resumo) {
   const caixa = caixaId && $(caixaId);
@@ -2982,7 +2961,7 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
     return { ok: false, motivo: "sem-chave", itens: [] };
   }
   if (!/nfce\/qrcode/i.test(urlOficialNota(texto))) {
-    if (ctx.status) ctx.status.textContent = "Só com a chave, a SEFAZ pede captcha: leia o QR Code da nota para buscar automaticamente, ou abra a nota oficial, copie os itens e toque em “Colar itens copiados”.";
+    if (ctx.status) ctx.status.textContent = "Só com a chave, a SEFAZ pede captcha. Leia o QR ou cole os itens.";
     return { ok: false, motivo: "so-chave-captcha", itens: [] };
   }
   if (ctx.status) ctx.status.textContent = "Buscando os itens da nota na SEFAZ…";
@@ -2993,12 +2972,12 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
     if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(r.itens);
     preencherCamposResumoNota(ctx, resumo);
     mostrarPreviaItensNota(ctx.previaId, r.itens, resumo);
-    if (ctx.status) ctx.status.textContent = "Itens da nota carregados da SEFAZ: " + r.itens.length + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo antes de comparar/lançar.";
+    if (ctx.status) ctx.status.textContent = r.itens.length + " item(ns) da SEFAZ. " + textoResumoNota(resumo);
     if (ctx.aoPreencher) ctx.aoPreencher(r.itens, resumo);
   } else if (ctx.status) {
     ctx.status.textContent = r.precisaAutorizarProxy
-      ? "Busca automática não autorizada. Toque em “Abrir nota oficial”, copie os itens e toque em “Colar itens copiados” — ou toque em Buscar de novo e autorize o intermediário."
-      : "Não consegui buscar os itens agora (a SEFAZ/intermediário não respondeu). Toque em “Abrir nota oficial”, copie os itens e toque em “Colar itens copiados”.";
+      ? "Busca não autorizada. Abra a nota oficial, copie e cole."
+      : "Não consegui buscar. Abra a nota oficial, copie e cole.";
   }
   return r;
 }
@@ -3008,9 +2987,7 @@ async function sincronizarItensSefaz(ctx, fetchFn, opcoes) {
 // deixa o campo focado para o colar.
 async function colarItensCopiados(ctx, lerClipboard) {
   const instruirColarManual = motivo => {
-    if (ctx.status) ctx.status.textContent = "Não consegui ler o que foi copiado automaticamente. "
-      + "Toque no campo de itens abaixo e cole (segurar e tocar em Colar, ou Ctrl+V): "
-      + "pode colar a nota inteira, que o site reconhece só os itens.";
+    if (ctx.status) ctx.status.textContent = "Cole a nota inteira no campo de itens abaixo (segurar e tocar em Colar, ou Ctrl+V).";
     if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
     return { ok: false, motivo, itens: [] };
   };
@@ -3024,8 +3001,7 @@ async function colarItensCopiados(ctx, lerClipboard) {
   if (!itens.length) {
     // Preserva o texto copiado no campo para nao perder e poder ajustar.
     if (ctx.campoItens) ctx.campoItens.value = texto;
-    if (ctx.status) ctx.status.textContent = "Não achei itens no texto copiado (ele ficou no campo abaixo). "
-      + "Na nota oficial, selecione tudo, copie e toque de novo.";
+    if (ctx.status) ctx.status.textContent = "Não achei itens no texto copiado.";
     if (ctx.campoItens && ctx.campoItens.focus) ctx.campoItens.focus();
     return { ok: false, motivo: "sem-itens-colados", itens: [] };
   }
@@ -3034,7 +3010,7 @@ async function colarItensCopiados(ctx, lerClipboard) {
   ["nota-colar", "notaav-colar"].forEach(id => { const b = $(id); if (b && b.classList) b.classList.remove("aguardando-colar"); });
   preencherCamposResumoNota(ctx, resumo);
   mostrarPreviaItensNota(ctx.previaId, itens, resumo);
-  if (ctx.status) ctx.status.textContent = "Itens reconhecidos da nota: " + itens.length + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo.";
+  if (ctx.status) ctx.status.textContent = itens.length + " item(ns) reconhecidos. " + textoResumoNota(resumo);
   if (ctx.aoPreencher) ctx.aoPreencher(itens, resumo);
   return { ok: true, itens, resumo };
 }
@@ -3051,8 +3027,7 @@ function reconhecerItensColadosNoCampo(campo, previaId, status, aoPreencher, opc
   if (campo.value.trim() !== otimizado) campo.value = otimizado;
   preencherCamposResumoNota(opcoes || {}, resumo);
   mostrarPreviaItensNota(previaId, itens, resumo);
-  if (status) status.textContent = "Itens reconhecidos da nota: " + itens.length
-    + " item(ns). " + textoResumoNota(resumo) + " Confira a lista abaixo.";
+  if (status) status.textContent = itens.length + " item(ns) reconhecidos. " + textoResumoNota(resumo);
   if (aoPreencher) aoPreencher(itens, resumo);
   return itens;
 }
@@ -3067,10 +3042,7 @@ function abrirNotaOficial(texto, campo, statusId, botaoColarId) {
   if (!url) { alert("Leia o QR Code ou cole a chave da nota primeiro."); return ""; }
   aguardandoColarNota = { statusId: statusId || "", botaoColarId: botaoColarId || "" };
   const status = statusId && $(statusId);
-  if (status) status.textContent = "Abrindo a nota oficial em outra aba: lá, selecione tudo e copie "
-    + "(segurar e tocar em Selecionar tudo > Copiar, ou Ctrl+A e Ctrl+C). "
-    + "Por segurança do navegador, este site não pode copiar o conteúdo da outra aba sozinho. "
-    + "Depois volte aqui e toque em “📋 Colar itens copiados”.";
+  if (status) status.textContent = "Selecione tudo e copie na nota oficial. Volte e toque em Colar.";
   if (typeof window !== "undefined" && window.open) window.open(url, "_blank", "noopener");
   return url;
 }
@@ -3079,7 +3051,7 @@ function aoVoltarParaColarNota() {
   const { statusId, botaoColarId } = aguardandoColarNota;
   aguardandoColarNota = null;
   const status = statusId && $(statusId);
-  if (status) status.textContent = "Voltou? Toque em “📋 Colar itens copiados” que eu reconheço a nota inteira e monto a lista otimizada.";
+  if (status) status.textContent = "Toque em 📋 Colar itens copiados.";
   const botao = botaoColarId && $(botaoColarId);
   if (botao) {
     if (botao.classList) botao.classList.add("aguardando-colar");
@@ -3164,8 +3136,9 @@ function aplicarTextoNotaExtraido(ctx, texto, opcoes) {
   const chave = extrairChaveNFCe(qrBruto) || extrairChaveDeTextoNota(texto);
   const numero = extrairNumeroNota(texto);
   if (chave && ctx.campoChave) {
-    if (ctx.destino === "avulsa" && chave !== ultimaChaveNotaAvulsa) {
-      ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false;
+    const estadoNota = estadoPagamentosNota(ctx.destino === "lista" ? "lista" : "avulsa");
+    if (chave !== estadoNota.ultimaChave) {
+      estadoNota.ultimaChave = chave; estadoNota.parteEditada = false;
     }
     ctx.campoChave.value = chave;
     guardarUrlNotaQR(ctx.campoChave.id, qrBruto);
@@ -3376,14 +3349,13 @@ async function processarAnexoNota(arquivo, ctx, deps) {
   const tipo = tipoAnexoNota(arquivo);
   const nome = String(arquivo.name || "arquivo");
   if (!tipo) {
-    status("Não sei ler o anexo “" + nome + "”. Anexe foto/print (JPG, PNG, WebP…), PDF ou texto da nota.");
+    status("Anexo não suportado: " + nome + ".");
     return { ok: false, motivo: "tipo-nao-suportado", itens: [] };
   }
   const rotuloTipo = tipo === "imagem" ? "foto/print" : tipo === "pdf" ? "PDF" : "texto";
   status("Lendo o anexo (" + rotuloTipo + ")…");
   let texto = "", qrBruto = "", erroOcr = "", usouOcr = false;
-  const progressoOcr = p => status("Lendo o texto da imagem (OCR)… " + Math.round(p * 100)
-    + "% — na primeira vez o leitor é baixado e pode demorar um pouco. A imagem não sai do aparelho.");
+  const progressoOcr = p => status("Lendo imagem… " + Math.round(p * 100) + "%");
   try {
     if (tipo === "imagem") {
       qrBruto = await (deps.detectarQRImagem || detectarQRDeImagem)(arquivo).catch(() => "");
@@ -3397,8 +3369,7 @@ async function processarAnexoNota(arquivo, ctx, deps) {
       texto = deps.lerTextoArquivo ? await deps.lerTextoArquivo(arquivo) : await arquivo.text();
     }
   } catch (e) {
-    status("Não consegui ler o anexo “" + nome + "” (" + ((e && e.message) || e) + "). "
-      + "Tente outra foto/print/PDF, ou leia o QR Code pela câmera.");
+    status("Não consegui ler o anexo (" + ((e && e.message) || e) + ").");
     return { ok: false, motivo: "falha-leitura", itens: [] };
   }
   let aplicado = aplicarTextoNotaExtraido(ctx, texto, { qrBruto });
@@ -3410,21 +3381,16 @@ async function processarAnexoNota(arquivo, ctx, deps) {
     const itensSefaz = parseItensNota(ctx.campoItens ? ctx.campoItens.value : "");
     if (itensSefaz.length) aplicado = { ...aplicado, itens: itensSefaz };
   }
-  const partes = ["Anexo lido (" + rotuloTipo + (usouOcr ? ", texto por OCR" : "") + ")."];
-  if (qrBruto && aplicado.chave) partes.push("QR Code reconhecido e chave preenchida.");
-  else if (aplicado.chave) partes.push("Chave de 44 dígitos reconhecida no anexo.");
-  else if (aplicado.numero) partes.push("Número da nota reconhecido: " + aplicado.numero
-    + ", mas a chave de 44 dígitos não apareceu no anexo.");
-  else partes.push("Chave da nota não reconhecida no anexo.");
+  const partes = ["Anexo lido."];
+  if (qrBruto && aplicado.chave) partes.push("QR Code reconhecido. Chave reconhecida.");
+  else if (aplicado.chave) partes.push("Chave reconhecida.");
+  else if (aplicado.numero) partes.push("Nota nº " + aplicado.numero + " reconhecida. Chave não reconhecida.");
+  else partes.push("Chave não reconhecida.");
   if (aplicado.itens.length)
-    partes.push(aplicado.itens.length + " item(ns) reconhecido(s). "
-      + (aplicado.resumo ? textoResumoNota(aplicado.resumo) : "")
-      + " Confira produto, quantidade e preço na prévia abaixo — OCR pode errar algum dígito.");
+    partes.push(aplicado.itens.length + " item(ns). "
+      + (aplicado.resumo ? textoResumoNota(aplicado.resumo) : "") + " Confira a prévia.");
   else
-    partes.push("Itens não reconhecidos" + (erroOcr ? " (o OCR falhou: " + erroOcr + ")" : "")
-      + ". Tente uma foto/print mais nítido e reto, ou abra a nota oficial, copie e toque em “Colar itens copiados”.");
-  if (!aplicado.chave && aplicado.itens.length)
-    partes.push("Sem a chave, confira/preencha o campo da chave antes de lançar (é ela que evita lançar a mesma nota duas vezes).");
+    partes.push("Itens não reconhecidos" + (erroOcr ? " (OCR falhou: " + erroOcr + ")" : "") + ".");
   status(partes.join(" "));
   return { ok: !!(aplicado.itens.length || aplicado.chave), motivo: aplicado.itens.length ? "" : "sem-itens-anexo",
     itens: aplicado.itens, resumo: aplicado.resumo, chave: aplicado.chave, numero: aplicado.numero,
@@ -3454,7 +3420,7 @@ function montarLancamentoNotaAvulsa(op) {
   const forma = op.forma || "debito";
   const base = { id: uid(), tipo: "saida", criadoEm: Date.now(), data: op.data || hoje(),
     descricao: op.descricao || "Nota fiscal (NFC-e)", valor, categoria: op.categoria || "Mercado",
-    moeda: "BRL", notaChave: soDigitos(op.chave), obs: "NFC-e " + soDigitos(op.chave) +
+    moeda: "BRL", notaChave: soDigitos(op.chave), obs: (soDigitos(op.chave) ? "NFC-e " + soDigitos(op.chave) : (op.obsPrefixo || "Nota fiscal")) +
       (op.qtdItens ? " · " + op.qtdItens + " item(ns)" : "") +
       (Number(op.desconto) > 0.004 ? " · total dos itens " + dinheiro(op.totalItens, "BRL") +
         ", desconto " + dinheiro(op.desconto, "BRL") + ", valor pago " + dinheiro(op.valorPagoNota ?? valor, "BRL") : "") +
@@ -3480,49 +3446,79 @@ function montarLancamentoNotaAvulsa(op) {
     dono: donoNormalizado(conta.dono) };
 }
 // v108: valor da sua parte + varias formas de pagamento somando a parte.
-// Um lancamento nas Financas por pagamento; dedupe continua pela chave.
-let pagamentosNotaAvulsa = null; // [{forma, valor, contaId, bolso, cartaoId, parcelas, valorParcela, fatura}]
-let parteNotaAvulsaEditada = false;
-let ultimaChaveNotaAvulsa = "";
+// v111: o mesmo bloco serve a nota avulsa e o lancamento da compra da
+// lista (normal ou avulsa). Um lancamento nas Financas por pagamento;
+// dedupe pela chave quando houver, e a lista lancada nao lanca de novo.
+const estadosPagamentosNota = {
+  avulsa: { pagamentos: null, parteEditada: false, ultimaChave: "" },
+  lista: { pagamentos: null, parteEditada: false, ultimaChave: "", listaId: "" }
+};
+function estadoPagamentosNota(destino) {
+  return estadosPagamentosNota[destino === "lista" ? "lista" : "avulsa"];
+}
+function idsPagamentosNota(destino) {
+  return destino === "lista"
+    ? { parte: "nota-parte", pagamentos: "nota-pagamentos", resumo: "nota-pagamentos-resumo", data: "nota-data" }
+    : { parte: "notaav-parte", pagamentos: "notaav-pagamentos", resumo: "notaav-pagamentos-resumo", data: "notaav-data" };
+}
 const fmtValorCampo = v => String(arred2(v)).replace(".", ",");
-function novoPagamentoNotaAvulsa(valor) {
+function novoPagamentoNota(valor) {
   return { forma: "debito", valor: arred2(valor || 0), contaId: "", bolso: "refeicao",
     cartaoId: "", parcelas: 1, valorParcela: 0, fatura: "" };
 }
-function garantirPagamentosNotaAvulsa() {
-  if (!Array.isArray(pagamentosNotaAvulsa) || !pagamentosNotaAvulsa.length)
-    pagamentosNotaAvulsa = [novoPagamentoNotaAvulsa(valorParteNotaAvulsa())];
-  return pagamentosNotaAvulsa;
+function novoPagamentoNotaAvulsa(valor) { return novoPagamentoNota(valor); }
+function garantirPagamentosNota(destino) {
+  const estado = estadoPagamentosNota(destino);
+  if (!Array.isArray(estado.pagamentos) || !estado.pagamentos.length)
+    estado.pagamentos = [novoPagamentoNota(valorParteNota(destino))];
+  return estado.pagamentos;
 }
-function pagamentosNotaAvulsaAtual() { return garantirPagamentosNotaAvulsa(); }
+function garantirPagamentosNotaAvulsa() { return garantirPagamentosNota("avulsa"); }
+function pagamentosNotaAvulsaAtual() { return garantirPagamentosNota("avulsa"); }
+function pagamentosNotaListaAtual() { return garantirPagamentosNota("lista"); }
+function definirPagamentosNota(destino, lista, parteEditada) {
+  const estado = estadoPagamentosNota(destino);
+  estado.pagamentos = Array.isArray(lista) && lista.length ? lista : [novoPagamentoNota(0)];
+  if (parteEditada !== undefined) estado.parteEditada = !!parteEditada;
+  return estado.pagamentos;
+}
 function definirPagamentosNotaAvulsa(lista, parteEditada) {
-  pagamentosNotaAvulsa = Array.isArray(lista) && lista.length ? lista : [novoPagamentoNotaAvulsa(0)];
-  if (parteEditada !== undefined) parteNotaAvulsaEditada = !!parteEditada;
-  return pagamentosNotaAvulsa;
+  return definirPagamentosNota("avulsa", lista, parteEditada);
 }
 function valorPagoNotaAvulsa() { return parseValorBR($("notaav-valor") && $("notaav-valor").value); }
-function valorParteNotaAvulsa() {
-  const parte = parseValorBR($("notaav-parte") && $("notaav-parte").value);
-  return parte > 0 ? arred2(parte) : arred2(valorPagoNotaAvulsa());
+function valorBaseNota(destino) {
+  return destino === "lista" ? valorPagoCompraLista() : valorPagoNotaAvulsa();
 }
-// Parte segue o valor pago ate Lucas editar a parte na mao (nota dividida).
-function sincronizarParteNotaAvulsa() {
-  const pago = valorPagoNotaAvulsa();
-  if (!parteNotaAvulsaEditada && $("notaav-parte"))
-    $("notaav-parte").value = pago > 0 ? fmtValorCampo(pago) : "";
-  const pags = garantirPagamentosNotaAvulsa();
+function valorParteNota(destino) {
+  const campo = $(idsPagamentosNota(destino).parte);
+  const parte = parseValorBR(campo && campo.value);
+  return parte > 0 ? arred2(parte) : arred2(valorBaseNota(destino));
+}
+function valorParteNotaAvulsa() { return valorParteNota("avulsa"); }
+function valorParteNotaLista() { return valorParteNota("lista"); }
+// Parte segue o valor pago ate editar a parte na mao (nota dividida).
+function sincronizarParteNota(destino) {
+  const estado = estadoPagamentosNota(destino);
+  const campoParte = $(idsPagamentosNota(destino).parte);
+  const pago = valorBaseNota(destino);
+  if (!estado.parteEditada && campoParte)
+    campoParte.value = pago > 0 ? fmtValorCampo(pago) : "";
+  const pags = garantirPagamentosNota(destino);
   if (pags.length === 1) { // pagamento unico acompanha a parte
-    pags[0].valor = valorParteNotaAvulsa();
-    recalcularParcelaPagamentoNotaAvulsa(0);
+    pags[0].valor = valorParteNota(destino);
+    recalcularParcelaPagamentoNota(destino, 0);
   }
-  atualizarResumoPagamentosNotaAvulsa();
+  atualizarResumoPagamentosNota(destino);
 }
-function somaPagamentosNotaAvulsa() {
-  return arred2(garantirPagamentosNotaAvulsa().reduce((s, p) => s + (Number(p.valor) || 0), 0));
+function sincronizarParteNotaAvulsa() { sincronizarParteNota("avulsa"); }
+function sincronizarParteNotaLista() { sincronizarParteNota("lista"); }
+function somaPagamentosNota(destino) {
+  return arred2(garantirPagamentosNota(destino).reduce((s, p) => s + (Number(p.valor) || 0), 0));
 }
-function atualizarResumoPagamentosNotaAvulsa() {
-  const el = $("notaav-pagamentos-resumo"); if (!el) return null;
-  const parte = valorParteNotaAvulsa(), soma = somaPagamentosNotaAvulsa();
+function somaPagamentosNotaAvulsa() { return somaPagamentosNota("avulsa"); }
+function atualizarResumoPagamentosNota(destino) {
+  const el = $(idsPagamentosNota(destino).resumo); if (!el) return null;
+  const parte = valorParteNota(destino), soma = somaPagamentosNota(destino);
   const dif = arred2(parte - soma);
   let txt = "", classe = "";
   if (parte > 0 && Math.abs(dif) <= 0.004) {
@@ -3536,137 +3532,357 @@ function atualizarResumoPagamentosNotaAvulsa() {
   if (el.classList) { el.classList.remove("ok"); el.classList.remove("erro"); if (classe) el.classList.add(classe); }
   return { parte, soma, dif };
 }
-function contasParaPagamentoNotaAvulsa(forma) {
+function atualizarResumoPagamentosNotaAvulsa() { return atualizarResumoPagamentosNota("avulsa"); }
+function contasParaPagamentoNota(forma) {
   return dados().contas.filter(c => forma === "beneficio" ? contaVale(c)
     : !contaVale(c) && moedasDaConta(c).includes("BRL"));
 }
-function recalcularParcelaPagamentoNotaAvulsa(i) {
-  const p = garantirPagamentosNotaAvulsa()[i]; if (!p) return;
+function recalcularParcelaPagamentoNota(destino, i) {
+  const p = garantirPagamentosNota(destino)[i]; if (!p) return;
   const n = Math.min(60, Math.max(1, Math.round(Number(p.parcelas) || 1)));
   p.parcelas = n;
   if (p.forma === "credito" && p.valor > 0) p.valorParcela = arred2(p.valor / n);
 }
-function renderPagamentosNotaAvulsa() {
-  const caixa = $("notaav-pagamentos"); if (!caixa) return;
-  const pags = garantirPagamentosNotaAvulsa();
-  const pode = podeEditarSecao("lista");
+function recalcularParcelaPagamentoNotaAvulsa(i) { recalcularParcelaPagamentoNota("avulsa", i); }
+function renderPagamentosNota(destino) {
+  const ids = idsPagamentosNota(destino);
+  const caixa = $(ids.pagamentos); if (!caixa) return;
+  const pags = garantirPagamentosNota(destino);
+  const pode = podeEditarSecao("lista") && !(destino === "lista" && compraListaLancada());
   const dis = pode ? "" : " disabled";
   const opcoesForma = [["debito","Débito"],["pix","Pix"],["beneficio","Sodexo / vale"],
     ["credito","Crédito"],["dinheiro","Dinheiro"],["outro","Outro"]];
   caixa.innerHTML = pags.map((p, i) => {
     const vale = p.forma === "beneficio", credito = p.forma === "credito";
-    const contas = contasParaPagamentoNotaAvulsa(p.forma);
+    const contas = contasParaPagamentoNota(p.forma);
     if (!credito && !contas.some(c => c.id === p.contaId)) p.contaId = contas.length ? contas[0].id : "";
     if (credito && !dados().cartoes.some(k => k.id === p.cartaoId))
       p.cartaoId = dados().cartoes.length ? dados().cartoes[0].id : "";
     if (credito && !p.fatura) {
       const cartao = cartaoPorId(p.cartaoId);
-      if (cartao) p.fatura = faturaDaCompra(cartao, ($("notaav-data") && $("notaav-data").value) || hoje());
+      if (cartao) p.fatura = faturaDaCompra(cartao, ($(ids.data) && $(ids.data).value) || hoje());
     }
-    const campo = (nome, rotulo, interno) =>
+    const campo = (rotulo, interno) =>
       `<label class="campo-lista"><span>${rotulo}</span>${interno}</label>`;
-    const sel = (nome, opcoes, atual) =>
-      `<select data-pag-campo="${nome}" data-pag-indice="${i}"${dis}>${opcoes}</select>`;
+    const sel = (nome, opcoes) =>
+      `<select data-pag-campo="${nome}" data-pag-indice="${i}" data-pag-destino="${destino}"${dis}>${opcoes}</select>`;
     const inp = (nome, valor, extra) =>
-      `<input data-pag-campo="${nome}" data-pag-indice="${i}" value="${esc(valor)}" ${extra || ""}${dis}>`;
-    let campos = campo("forma", "Forma de pagamento",
+      `<input data-pag-campo="${nome}" data-pag-indice="${i}" data-pag-destino="${destino}" value="${esc(valor)}" ${extra || ""}${dis}>`;
+    let campos = campo("Forma de pagamento",
         sel("forma", opcoesForma.map(([v, r]) =>
           `<option value="${v}"${v === p.forma ? " selected" : ""}>${r}</option>`).join("")))
-      + campo("valor", "Valor deste pagamento (R$)",
+      + campo("Valor deste pagamento (R$)",
         inp("valor", p.valor > 0 ? fmtValorCampo(p.valor) : "", 'type="text" inputmode="decimal" placeholder="0,00"'));
-    if (!credito) campos += campo("contaId", vale ? "Vale / Sodexo" : "Conta",
+    if (!credito) campos += campo(vale ? "Vale / Sodexo" : "Conta",
       sel("contaId", contas.length
         ? contas.map(c => `<option value="${esc(c.id)}"${c.id === p.contaId ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
         : `<option value="">${vale ? "Nenhum vale cadastrado" : "Nenhuma conta em real cadastrada"}</option>`));
-    if (vale) campos += campo("bolso", "Bolso do vale",
+    if (vale) campos += campo("Bolso do vale",
       sel("bolso", [["refeicao","Refeição"],["alimentacao","Alimentação"]]
         .map(([v, r]) => `<option value="${v}"${v === p.bolso ? " selected" : ""}>${r}</option>`).join("")));
-    if (credito) campos += campo("cartaoId", "Cartão de crédito",
+    if (credito) campos += campo("Cartão de crédito",
         sel("cartaoId", dados().cartoes.length
           ? dados().cartoes.map(k => `<option value="${esc(k.id)}"${k.id === p.cartaoId ? " selected" : ""}>${esc(k.nome)}</option>`).join("")
           : `<option value="">Nenhum cartão cadastrado</option>`))
-      + campo("parcelas", "Parcelas",
+      + campo("Parcelas",
         inp("parcelas", p.parcelas || 1, 'type="number" min="1" max="60" step="1" inputmode="numeric"'))
-      + campo("valorParcela", "Valor de cada parcela (R$)",
+      + campo("Valor de cada parcela (R$)",
         inp("valorParcela", p.valorParcela > 0 ? fmtValorCampo(p.valorParcela) : "", 'type="text" inputmode="decimal" placeholder="0,00"'))
-      + campo("fatura", "Primeira parcela na fatura de",
+      + campo("Primeira parcela na fatura de",
         inp("fatura", p.fatura || "", 'type="month"'));
     return `<div class="pagamento-nota">
       <div class="pagamento-nota-titulo"><strong>Pagamento ${i + 1}</strong>
-      ${pags.length > 1 ? `<button class="btn sec" type="button" data-pag-remover="${i}"${dis}>Remover</button>` : ""}</div>
+      ${pags.length > 1 ? `<button class="btn sec" type="button" data-pag-remover="${i}" data-pag-destino="${destino}"${dis}>Remover</button>` : ""}</div>
       <div class="grade-lista-topo pagamento-nota-grade">${campos}</div>
-      ${credito ? `<p class="vazio">Crédito não sai do saldo agora: o valor deste pagamento entra nas faturas, parcelado como no Novo gasto. A parcela é calculada e pode ser editada se tiver juros.</p>` : ""}
     </div>`;
   }).join("");
   if (caixa.querySelectorAll) {
     caixa.querySelectorAll("[data-pag-campo]").forEach(el => {
       const i = Number(el.dataset.pagIndice), nome = el.dataset.pagCampo;
-      const evento = () => atualizarPagamentoNotaAvulsa(i, nome, el.value, el);
+      const evento = () => atualizarPagamentoNota(destino, i, nome, el.value, el);
       if (el.tagName === "SELECT" || nome === "fatura") el.onchange = evento; else el.oninput = evento;
     });
     caixa.querySelectorAll("[data-pag-remover]").forEach(el => {
-      el.onclick = () => removerPagamentoNotaAvulsa(Number(el.dataset.pagRemover));
+      el.onclick = () => removerPagamentoNota(destino, Number(el.dataset.pagRemover));
     });
   }
-  atualizarResumoPagamentosNotaAvulsa();
+  atualizarResumoPagamentosNota(destino);
 }
-function atualizarPagamentoNotaAvulsa(i, nome, valor, el) {
-  const p = garantirPagamentosNotaAvulsa()[i]; if (!p) return null;
+function renderPagamentosNotaAvulsa() { renderPagamentosNota("avulsa"); }
+function renderPagamentosNotaLista() { renderPagamentosNota("lista"); }
+function atualizarPagamentoNota(destino, i, nome, valor, el) {
+  const p = garantirPagamentosNota(destino)[i]; if (!p) return null;
   if (nome === "valor") p.valor = arred2(parseValorBR(valor));
   else if (nome === "parcelas") p.parcelas = Math.min(60, Math.max(1, Math.round(Number(valor) || 1)));
   else if (nome === "valorParcela") p.valorParcela = arred2(parseValorBR(valor));
   else p[nome] = valor;
   if (nome === "forma") {
-    if (p.forma === "credito") { p.fatura = ""; recalcularParcelaPagamentoNotaAvulsa(i); }
-    renderPagamentosNotaAvulsa();
+    if (p.forma === "credito") { p.fatura = ""; recalcularParcelaPagamentoNota(destino, i); }
+    renderPagamentosNota(destino);
   } else if (nome === "cartaoId") {
-    p.fatura = ""; renderPagamentosNotaAvulsa();
+    p.fatura = ""; renderPagamentosNota(destino);
   } else if (nome === "valor" || nome === "parcelas") {
-    recalcularParcelaPagamentoNotaAvulsa(i);
+    recalcularParcelaPagamentoNota(destino, i);
     // atualiza so o campo da parcela, sem re-renderizar e perder o foco
-    const caixa = $("notaav-pagamentos");
+    const caixa = $(idsPagamentosNota(destino).pagamentos);
     if (caixa && caixa.querySelectorAll && p.forma === "credito")
       caixa.querySelectorAll("[data-pag-campo]").forEach(x => {
         if (Number(x.dataset.pagIndice) === i && x.dataset.pagCampo === "valorParcela")
           x.value = p.valorParcela > 0 ? fmtValorCampo(p.valorParcela) : "";
       });
-    atualizarResumoPagamentosNotaAvulsa();
-  } else atualizarResumoPagamentosNotaAvulsa();
+    atualizarResumoPagamentosNota(destino);
+  } else atualizarResumoPagamentosNota(destino);
+  if (destino === "lista") persistirLancamentoLista();
   return p;
 }
-function adicionarPagamentoNotaAvulsa(pag) {
-  const pags = garantirPagamentosNotaAvulsa();
-  const falta = arred2(valorParteNotaAvulsa() - somaPagamentosNotaAvulsa());
-  const novo = { ...novoPagamentoNotaAvulsa(falta > 0 ? falta : 0), ...(pag || {}) };
+function atualizarPagamentoNotaAvulsa(i, nome, valor, el) {
+  return atualizarPagamentoNota("avulsa", i, nome, valor, el);
+}
+function atualizarPagamentoNotaLista(i, nome, valor, el) {
+  return atualizarPagamentoNota("lista", i, nome, valor, el);
+}
+function adicionarPagamentoNota(destino, pag) {
+  const pags = garantirPagamentosNota(destino);
+  const falta = arred2(valorParteNota(destino) - somaPagamentosNota(destino));
+  const novo = { ...novoPagamentoNota(falta > 0 ? falta : 0), ...(pag || {}) };
   pags.push(novo);
-  recalcularParcelaPagamentoNotaAvulsa(pags.length - 1);
-  renderPagamentosNotaAvulsa();
+  recalcularParcelaPagamentoNota(destino, pags.length - 1);
+  renderPagamentosNota(destino);
+  if (destino === "lista") persistirLancamentoLista();
   return novo;
 }
-function removerPagamentoNotaAvulsa(i) {
-  const pags = garantirPagamentosNotaAvulsa();
+function adicionarPagamentoNotaAvulsa(pag) { return adicionarPagamentoNota("avulsa", pag); }
+function adicionarPagamentoNotaLista(pag) { return adicionarPagamentoNota("lista", pag); }
+function removerPagamentoNota(destino, i) {
+  const pags = garantirPagamentosNota(destino);
   if (pags.length <= 1) return null;
   const [removido] = pags.splice(i, 1);
-  if (pags.length === 1) pags[0].valor = valorParteNotaAvulsa();
-  renderPagamentosNotaAvulsa();
+  if (pags.length === 1) pags[0].valor = valorParteNota(destino);
+  renderPagamentosNota(destino);
+  if (destino === "lista") persistirLancamentoLista();
   return removido;
 }
+function removerPagamentoNotaAvulsa(i) { return removerPagamentoNota("avulsa", i); }
+function removerPagamentoNotaLista(i) { return removerPagamentoNota("lista", i); }
 // Le os campos da tela para o estado (o estado ja e atualizado a cada tecla;
 // isto cobre preenchimento sem evento, ex.: autofill).
-function lerPagamentosNotaAvulsaDaTela() {
-  const caixa = $("notaav-pagamentos");
-  if (!caixa || !caixa.querySelectorAll) return garantirPagamentosNotaAvulsa();
+function lerPagamentosNotaDaTela(destino) {
+  const caixa = $(idsPagamentosNota(destino).pagamentos);
+  if (!caixa || !caixa.querySelectorAll) return garantirPagamentosNota(destino);
   const campos = [...caixa.querySelectorAll("[data-pag-campo]")];
-  if (!campos.length) return garantirPagamentosNotaAvulsa();
+  if (!campos.length) return garantirPagamentosNota(destino);
   campos.forEach(el => {
-    const p = garantirPagamentosNotaAvulsa()[Number(el.dataset.pagIndice)]; if (!p) return;
+    const p = garantirPagamentosNota(destino)[Number(el.dataset.pagIndice)]; if (!p) return;
     const nome = el.dataset.pagCampo;
     if (nome === "valor" || nome === "valorParcela") p[nome] = arred2(parseValorBR(el.value));
     else if (nome === "parcelas") p.parcelas = Math.min(60, Math.max(1, Math.round(Number(el.value) || 1)));
     else p[nome] = el.value;
   });
-  return garantirPagamentosNotaAvulsa();
+  return garantirPagamentosNota(destino);
 }
+function lerPagamentosNotaAvulsaDaTela() { return lerPagamentosNotaDaTela("avulsa"); }
+function validarPagamentosNota(destino, parte, statusFn) {
+  const pags = lerPagamentosNotaDaTela(destino);
+  for (let i = 0; i < pags.length; i++) {
+    const p = pags[i];
+    if (!(p.valor > 0)) { statusFn("Informe o valor do pagamento " + (i + 1) + ".", "erro"); return null; }
+    if (p.forma === "credito" && !cartaoPorId(p.cartaoId)) {
+      statusFn("Pagamento " + (i + 1) + ": cadastre um cartão ou escolha outra forma.", "erro"); return null;
+    }
+    if (p.forma !== "credito" && !contaPorId(p.contaId)) {
+      statusFn("Pagamento " + (i + 1) + ": " + (p.forma === "beneficio"
+        ? "nenhum vale/Sodexo cadastrado nas Finanças." : "nenhuma conta em real cadastrada nas Finanças."), "erro");
+      return null;
+    }
+  }
+  const soma = somaPagamentosNota(destino), dif = arred2(parte - soma);
+  if (Math.abs(dif) > 0.004) {
+    atualizarResumoPagamentosNota(destino);
+    statusFn(dif > 0
+      ? "Os pagamentos somam " + dinheiro(soma, "BRL") + " e falta " + dinheiro(dif, "BRL") + " para fechar a sua parte (" + dinheiro(parte, "BRL") + "). Não lancei."
+      : "Os pagamentos somam " + dinheiro(soma, "BRL") + " e sobra " + dinheiro(-dif, "BRL") + " além da sua parte (" + dinheiro(parte, "BRL") + "). Não lancei.", "erro");
+    return null;
+  }
+  return pags;
+}
+
+// ---- Lancar a compra da lista (v111) ----
+// Base: valor pago da nota conferida; sem itens da nota, total do carrinho
+// (compra avulsa: pegos; lista: pegos, ou total se nada marcado).
+function compraListaLancada(atual) {
+  atual = atual || listaAtual();
+  return !!(atual && atual.nota && Array.isArray(atual.nota.lancamentoIds)
+    && atual.nota.lancamentoIds.length);
+}
+function itensNotaLista() {
+  return parseItensNota($("nota-itens") ? $("nota-itens").value : "");
+}
+function descontoNotaLista(totalItens) {
+  return Math.min(Math.max(0,
+    parseValorBR($("nota-desconto") && $("nota-desconto").value)), totalItens || 0);
+}
+function valorPagoCompraLista() {
+  const itensNota = itensNotaLista();
+  if (itensNota.length) {
+    const campo = parseValorBR($("nota-valor-pago") && $("nota-valor-pago").value);
+    if (campo > 0) return arred2(campo);
+    const total = totalItensLista(itensNota);
+    return arred2(Math.max(0, total - descontoNotaLista(total)));
+  }
+  const atual = listaAtual();
+  const itens = atual && Array.isArray(atual.itens) ? atual.itens : [];
+  const pegos = totalItensLista(itens, true);
+  return pegos > 0 ? pegos : totalItensLista(itens);
+}
+function statusLancamentoLista(txt, classe) {
+  const st = $("nota-lancar-status"); if (!st) return;
+  st.textContent = txt || "";
+  if (st.classList) { st.classList.remove("ok"); st.classList.remove("erro"); if (classe) st.classList.add(classe); }
+}
+function persistirLancamentoLista() {
+  const atual = listaAtual();
+  if (!atual || !podeEditarSecao("lista")) return;
+  const estado = estadoPagamentosNota("lista");
+  atual.nota = { ...(atual.nota || {}),
+    parte: valorParteNota("lista"), parteEditada: estado.parteEditada,
+    pagamentos: garantirPagamentosNota("lista").map(p => ({ ...p })),
+    descricaoLancamento: $("nota-descricao") ? $("nota-descricao").value.trim() : "",
+    dataLancamento: $("nota-data") ? $("nota-data").value : "",
+    categoriaLancamento: $("nota-categoria") ? $("nota-categoria").value : "Mercado" };
+  salvarListaCompras();
+}
+function salvarNotaLista(itens, resumo) {
+  const atual = listaAtual();
+  if (!atual || !podeEditarSecao("lista")) return;
+  const r = resumo || resumoNotaDeItens(itens || [], descontoNotaLista(totalItensLista(itens || [])), 0);
+  atual.nota = { ...(atual.nota || {}),
+    chave: normalizarCampoChaveNota($("nota-chave")),
+    url: urlNotaQRGuardada($("nota-chave")),
+    itens: itens || [], desconto: r.desconto, acrescimo: r.acrescimo || 0,
+    totalItens: r.totalItens, valorPago: r.valorPago, conferidaEm: Date.now() };
+  persistirLancamentoLista();
+}
+function aoPreencherNotaLista(itens, resumo) {
+  sincronizarParteNota("lista");
+  renderPagamentosNota("lista");
+  salvarNotaLista(itens, resumo);
+}
+function prepararLancamentoLista() {
+  const atual = listaAtual();
+  const estado = estadoPagamentosNota("lista");
+  const id = atual ? atual.id : "";
+  if (estado.listaId !== id) {
+    estado.listaId = id;
+    const nota = (atual && atual.nota) || {};
+    estado.pagamentos = Array.isArray(nota.pagamentos) && nota.pagamentos.length
+      ? nota.pagamentos.map(p => ({ ...novoPagamentoNota(p.valor), ...p })) : null;
+    estado.parteEditada = !!nota.parteEditada;
+    estado.ultimaChave = extrairChaveNFCe(nota.chave);
+    if ($("nota-parte")) $("nota-parte").value = Number(nota.parte) > 0 ? fmtValorCampo(nota.parte) : "";
+    if ($("nota-descricao")) $("nota-descricao").value =
+      nota.descricaoLancamento || (atual ? (atual.mercado || atual.nome || "") : "");
+    if ($("nota-data")) $("nota-data").value = nota.dataLancamento || (atual && atual.data) || hoje();
+    if ($("nota-categoria")) $("nota-categoria").value = nota.categoriaLancamento || "Mercado";
+    statusLancamentoLista(compraListaLancada(atual) ? "Compra lançada nas Finanças ✓" : "",
+      compraListaLancada(atual) ? "ok" : "");
+  }
+  const selCat = $("nota-categoria");
+  if (selCat) {
+    const catAtual = selCat.value || "Mercado";
+    selCat.innerHTML = CATEGORIAS.saida.map(c => `<option>${esc(c)}</option>`).join("");
+    selCat.value = CATEGORIAS.saida.includes(catAtual) ? catAtual : "Mercado";
+  }
+  if ($("nota-data") && !$("nota-data").value)
+    $("nota-data").value = (atual && atual.data) || hoje();
+  if ($("nota-descricao") && !$("nota-descricao").value.trim() && atual)
+    $("nota-descricao").value = atual.mercado || atual.nome || "";
+  sincronizarParteNota("lista");
+  renderPagamentosNota("lista");
+  const btn = $("nota-lancar");
+  if (btn) {
+    btn.textContent = compraListaLancada(atual) ? "Compra lançada ✓" : "Lançar compra nas Finanças";
+    btn.disabled = !podeEditarSecao("lista") || compraListaLancada(atual);
+  }
+  if (compraListaLancada(atual)) statusLancamentoLista("Compra lançada nas Finanças ✓", "ok");
+}
+function lancarCompraLista() {
+  const atual = listaAtual();
+  if (!atual) { statusLancamentoLista("Crie uma lista primeiro.", "erro"); return null; }
+  const chave = normalizarCampoChaveNota($("nota-chave"));
+  const itensNota = itensNotaLista();
+  const totalItens = totalItensLista(itensNota);
+  const desconto = descontoNotaLista(totalItens);
+  const valor = valorPagoCompraLista();
+  if (!(valor > 0)) { statusLancamentoLista("Sem valor para lançar.", "erro"); return null; }
+  if (compraListaLancada(atual)) {
+    statusLancamentoLista("Compra já lançada nas Finanças. Não lancei de novo.", "erro");
+    return null;
+  }
+  if (chave) {
+    const ja = notaJaLancada(chave);
+    if (ja) {
+      const totalJa = arred2(lancamentos().filter(l => soDigitos(l.notaChave) === chave)
+        .reduce((s, l) => s + (Number(l.valor) || 0), 0));
+      statusLancamentoLista("Essa nota já foi lançada nas Finanças (" + dinheiro(totalJa, "BRL")
+        + " em " + dataBR(ja.data) + "). Não lancei de novo.", "erro");
+      return null;
+    }
+  }
+  if (!podeEditar() || !podeEditarSecao("lista")) {
+    statusLancamentoLista("Sem permissão para lançar nas Finanças.", "erro");
+    return null;
+  }
+  const parte = valorParteNota("lista");
+  if (!(parte > 0)) { statusLancamentoLista("Informe o valor da sua parte.", "erro"); return null; }
+  if (parte > valor + 0.004) {
+    statusLancamentoLista("A sua parte (" + dinheiro(parte, "BRL")
+      + ") não pode ser maior que o valor pago (" + dinheiro(valor, "BRL") + ").", "erro");
+    return null;
+  }
+  const pags = validarPagamentosNota("lista", parte, statusLancamentoLista);
+  if (!pags) return null;
+  const descricao = ($("nota-descricao") && $("nota-descricao").value.trim())
+    || atual.mercado || atual.nome || "Compra da lista";
+  const categoria = ($("nota-categoria") && $("nota-categoria").value) || "Mercado";
+  const data = ($("nota-data") && $("nota-data").value) || atual.data || hoje();
+  const lancs = pags.map((p, i) => montarLancamentoNotaAvulsa({ chave, valor: p.valor,
+    forma: p.forma, conta: contaPorId(p.contaId), cartao: cartaoPorId(p.cartaoId),
+    bolso: p.bolso, fatura: p.fatura, parcelas: p.parcelas, valorParcela: p.valorParcela,
+    data, descricao, categoria, qtdItens: itensNota.length, totalItens, desconto,
+    valorPagoNota: valor, parte, pagamentoIndice: i + 1, qtdPagamentos: pags.length,
+    obsPrefixo: "Lista de compras: " + (atual.nome || "") }));
+  if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
+  lancs.forEach(l => dados().lancamentos.push(l));
+  const pagamentosSalvos = pags.map((p, i) => ({ forma: p.forma, valor: p.valor,
+    contaId: p.contaId || "", bolso: p.forma === "beneficio" ? p.bolso : "",
+    cartaoId: p.cartaoId || "", parcelas: lancs[i].parcelas || 1,
+    valorParcela: lancs[i].valorParcela || 0, faturaInicio: lancs[i].faturaInicio || "",
+    lancamentoId: lancs[i].id }));
+  atual.nota = { ...(atual.nota || {}), chave, url: urlNotaQRGuardada($("nota-chave")),
+    itens: itensNota, desconto, totalItens, valorPago: valor, parte,
+    parteEditada: estadoPagamentosNota("lista").parteEditada,
+    pagamentos: pagamentosSalvos, descricaoLancamento: descricao,
+    dataLancamento: data, categoriaLancamento: categoria,
+    lancamentoIds: lancs.map(l => l.id), lancadaEm: Date.now() };
+  if (chave) listaComprasDados().notasAvulsas.unshift({ chave, valor: parte, valorPago: valor,
+    parte, totalItens, desconto, pagamentos: pagamentosSalvos,
+    parcelas: lancs[0].parcelas || 1, valorParcela: lancs[0].valorParcela || 0,
+    faturaInicio: lancs[0].faturaInicio || "", data, descricao, itens: itensNota,
+    origemListaId: atual.id, lancamentoId: lancs[0].id,
+    lancamentoIds: lancs.map(l => l.id), lancadaEm: Date.now() });
+  window.fb.salvarDados();
+  salvarListaCompras();
+  const btn = $("nota-lancar");
+  if (btn) btn.textContent = "Compra lançada ✓";
+  renderPagamentosNota("lista");
+  aplicarPermissoes();
+  statusLancamentoLista("Compra lançada: sua parte " + dinheiro(parte, "BRL")
+    + " em " + categoria + " — " + pags.map((p, i) => (FORMAS[p.forma] || p.forma) + " "
+      + dinheiro(p.valor, "BRL") + (p.forma === "credito"
+        ? " (" + lancs[i].parcelas + "x de " + dinheiro(lancs[i].valorParcela, "BRL") + ")" : "")).join(" · ") + " ✓", "ok");
+  return lancs;
+}
+
 function renderNotaAvulsa() {
   const selCat = $("notaav-categoria"); if (!selCat) return;
   const catAtual = selCat.value || "Mercado";
@@ -3758,27 +3974,8 @@ function lancarNotaAvulsa() {
     statusNotaAvulsa("A sua parte (" + dinheiro(parte, "BRL") + ") não pode ser maior que o valor pago da nota (" + dinheiro(valor, "BRL") + ").", "erro");
     return null;
   }
-  const pags = lerPagamentosNotaAvulsaDaTela();
-  for (let i = 0; i < pags.length; i++) {
-    const p = pags[i];
-    if (!(p.valor > 0)) { statusNotaAvulsa("Informe o valor do pagamento " + (i + 1) + ".", "erro"); return null; }
-    if (p.forma === "credito" && !cartaoPorId(p.cartaoId)) {
-      statusNotaAvulsa("Pagamento " + (i + 1) + ": cadastre um cartão ou escolha outra forma.", "erro"); return null;
-    }
-    if (p.forma !== "credito" && !contaPorId(p.contaId)) {
-      statusNotaAvulsa("Pagamento " + (i + 1) + ": " + (p.forma === "beneficio"
-        ? "nenhum vale/Sodexo cadastrado nas Finanças." : "nenhuma conta em real cadastrada nas Finanças."), "erro");
-      return null;
-    }
-  }
-  const soma = somaPagamentosNotaAvulsa(), dif = arred2(parte - soma);
-  if (Math.abs(dif) > 0.004) {
-    atualizarResumoPagamentosNotaAvulsa();
-    statusNotaAvulsa(dif > 0
-      ? "Os pagamentos somam " + dinheiro(soma, "BRL") + " e falta " + dinheiro(dif, "BRL") + " para fechar a sua parte (" + dinheiro(parte, "BRL") + "). Não lancei."
-      : "Os pagamentos somam " + dinheiro(soma, "BRL") + " e sobra " + dinheiro(-dif, "BRL") + " além da sua parte (" + dinheiro(parte, "BRL") + "). Não lancei.", "erro");
-    return null;
-  }
+  const pags = validarPagamentosNota("avulsa", parte, statusNotaAvulsa);
+  if (!pags) return null;
   const descricao = $("notaav-descricao").value.trim() || "Nota fiscal (NFC-e)";
   const categoria = $("notaav-categoria").value || "Mercado";
   const data = $("notaav-data").value || hoje();
@@ -3827,6 +4024,7 @@ if ($("lista-atual")) $("lista-atual").onchange = () => {
   listaAtualId = $("lista-atual").value; limparFormularioItem();
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
   mostrarPreviaItensNota("nota-previa", []);
+  statusLancamentoLista("");
   renderListaCompras(); aplicarPermissoes();
 };
 if ($("lista-criar")) $("lista-criar").onclick = () => {
@@ -3836,6 +4034,9 @@ if ($("lista-criar")) $("lista-criar").onclick = () => {
   listaAtualId = nova.id;
   $("lista-nova-nome").value = "";
   limparFormularioItem();
+  if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  mostrarPreviaItensNota("nota-previa", []);
+  statusLancamentoLista("");
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
   if ($("planejamento-nome") && $("planejamento-nome").focus) $("planejamento-nome").focus();
 };
@@ -3871,6 +4072,8 @@ if ($("lista-avulsa")) $("lista-avulsa").onclick = () => {
   listaAtualId = nova.id;
   limparFormularioItem();
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  mostrarPreviaItensNota("nota-previa", []);
+  statusLancamentoLista("");
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
   if ($("item-codigo") && $("item-codigo").focus) $("item-codigo").focus();
 };
@@ -3880,6 +4083,9 @@ if ($("lista-excluir")) $("lista-excluir").onclick = () => {
   listaComprasDados().listas = listasCompras().filter(l => l.id !== atual.id);
   listaAtualId = listasCompras()[0] ? listasCompras()[0].id : "";
   limparFormularioItem();
+  if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
+  mostrarPreviaItensNota("nota-previa", []);
+  statusLancamentoLista("");
   salvarListaCompras(); renderListaCompras(); aplicarPermissoes();
 };
 if ($("lista-mercado")) $("lista-mercado").onchange = () => {
@@ -3955,7 +4161,19 @@ if ($("item-codigo")) {
     if (codigo.length >= 12) codigoBuscaTimer = setTimeout(() => buscarProdutoDoCodigo(codigo), 600);
   };
 }
-if ($("nota-chave")) $("nota-chave").oninput = atualizarStatusChave;
+if ($("nota-chave")) $("nota-chave").oninput = () => {
+  atualizarStatusChave();
+  const chave = extrairChaveNFCe($("nota-chave").value);
+  const estado = estadoPagamentosNota("lista");
+  if (chave && chave !== estado.ultimaChave) {
+    estado.ultimaChave = chave; estado.parteEditada = false;
+    sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  }
+};
+if ($("nota-chave")) $("nota-chave").onchange = () => {
+  const itens = itensNotaLista();
+  salvarNotaLista(itens, resumoNotaDeItens(itens, descontoNotaLista(totalItensLista(itens)), 0));
+};
 if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   const atual = listaAtual();
   const itensNota = parseItensNota($("nota-itens").value);
@@ -3965,12 +4183,10 @@ if ($("nota-comparar")) $("nota-comparar").onclick = () => {
   if ($("nota-valor-pago")) $("nota-valor-pago").value = String(resultado.valorPagoNota).replace(".", ",");
   mostrarPreviaItensNota("nota-previa", itensNota,
     resumoNotaDeItens(itensNota, resultado.descontoNota, resultado.acrescimoNota));
-  if (atual && podeEditarSecao("lista")) {
-    atual.nota = { chave: normalizarCampoChaveNota($("nota-chave")), url: urlNotaQRGuardada($("nota-chave")),
-      itens: itensNota, desconto: resultado.descontoNota, acrescimo: resultado.acrescimoNota,
-      totalItens: resultado.totalItensNota, valorPago: resultado.valorPagoNota, conferidaEm: Date.now() };
-    salvarListaCompras();
-  }
+  sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  salvarNotaLista(itensNota, { desconto: resultado.descontoNota,
+    acrescimo: resultado.acrescimoNota, totalItens: resultado.totalItensNota,
+    valorPago: resultado.valorPagoNota });
   renderComparacaoNota(resultado);
 };
 if ($("nota-limpar")) $("nota-limpar").onclick = () => {
@@ -3980,18 +4196,34 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
   mostrarPreviaItensNota("nota-previa", []);
   if ($("nota-resultado")) $("nota-resultado").innerHTML = "";
   const atual = listaAtual();
-  if (atual) { atual.nota = { chave: "", itens: [] }; salvarListaCompras(); }
+  const lancada = compraListaLancada(atual);
+  if (atual) {
+    atual.nota = lancada
+      ? { ...(atual.nota || {}), chave: "", url: "", itens: [], desconto: 0, totalItens: 0, valorPago: 0 }
+      : { chave: "", itens: [] };
+    salvarListaCompras();
+  }
+  if (!lancada) {
+    const estado = estadoPagamentosNota("lista");
+    estado.pagamentos = null; estado.parteEditada = false; estado.ultimaChave = "";
+    if ($("nota-parte")) $("nota-parte").value = "";
+    statusLancamentoLista("");
+  }
   atualizarStatusChave();
+  sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  aplicarPermissoes();
 };
 if ($("lista-aba-btn-listas")) $("lista-aba-btn-listas").onclick = () => mostrarAbaLista("listas");
 if ($("lista-aba-btn-nota")) $("lista-aba-btn-nota").onclick = () => mostrarAbaLista("nota");
 if ($("nota-sefaz")) $("nota-sefaz").onclick = () => sincronizarItensSefaz(
   { campoChave: $("nota-chave"), campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa",
-    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago"),
+    aoPreencher: aoPreencherNotaLista });
 if ($("nota-abrir-oficial")) $("nota-abrir-oficial").onclick = () => abrirNotaOficial($("nota-chave").value, $("nota-chave"), "nota-chave-status", "nota-colar");
 if ($("nota-colar")) $("nota-colar").onclick = () => colarItensCopiados(
   { campoItens: $("nota-itens"), status: $("nota-chave-status"), previaId: "nota-previa",
-    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago"),
+    aoPreencher: aoPreencherNotaLista });
 if ($("notaav-sefaz")) $("notaav-sefaz").onclick = () => sincronizarItensSefaz(
   { campoChave: $("notaav-chave"), campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa",
     campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor"),
@@ -4005,7 +4237,8 @@ if ($("notaav-colar")) $("notaav-colar").onclick = () => colarItensCopiados(
 function ctxNotaLista() {
   return { destino: "lista", campoChave: $("nota-chave"), campoItens: $("nota-itens"),
     status: $("nota-chave-status"), previaId: "nota-previa",
-    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") };
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago"),
+    campoDescricao: $("nota-descricao"), aoPreencher: aoPreencherNotaLista };
 }
 function ctxNotaAvulsa() {
   return { destino: "avulsa", campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
@@ -4027,7 +4260,7 @@ ligarAnexoNota("nota-anexar", "nota-anexo-arquivo", ctxNotaLista);
 ligarAnexoNota("notaav-anexar", "notaav-anexo-arquivo", ctxNotaAvulsa);
 // Colar a nota inteira direto no campo: reconhece e otimiza na hora.
 if ($("nota-itens")) $("nota-itens").onpaste = () => setTimeout(() =>
-  reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status"), null,
+  reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status"), aoPreencherNotaLista,
     { campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") }), 0);
 if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
   reconhecerItensColadosNoCampo($("notaav-itens"), "notaav-previa", $("notaav-status"),
@@ -4036,11 +4269,12 @@ if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
       campoValorPago: $("notaav-valor") }), 0);
 if ($("notaav-chave")) $("notaav-chave").oninput = () => {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
-  if (chave && chave !== ultimaChaveNotaAvulsa) { ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false; }
-  if (chave) statusNotaAvulsa("Chave reconhecida: " + chave + ". Toque em Buscar itens na SEFAZ ou cole os itens abaixo.");
+  const estado = estadoPagamentosNota("avulsa");
+  if (chave && chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; }
+  if (chave) statusNotaAvulsa("Chave reconhecida.");
 };
 if ($("notaav-parte")) $("notaav-parte").oninput = () => {
-  parteNotaAvulsaEditada = !!$("notaav-parte").value.trim();
+  estadoPagamentosNota("avulsa").parteEditada = !!$("notaav-parte").value.trim();
   sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
 };
 if ($("notaav-pagamento-adicionar")) $("notaav-pagamento-adicionar").onclick = () => adicionarPagamentoNotaAvulsa();
@@ -4053,11 +4287,31 @@ if ($("nota-desconto")) $("nota-desconto").oninput = () => {
   const r = resumoNotaDeItens(itens, parseValorBR($("nota-desconto").value), 0);
   if ($("nota-valor-pago")) $("nota-valor-pago").value = itens.length ? String(r.valorPago).replace(".", ",") : "";
   mostrarPreviaItensNota("nota-previa", itens, r);
+  sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  salvarNotaLista(itens, r);
 };
+if ($("nota-itens")) $("nota-itens").onchange = () => {
+  const itens = itensNotaLista();
+  const r = resumoNotaDeItens(itens, descontoNotaLista(totalItensLista(itens)), 0);
+  if ($("nota-valor-pago")) $("nota-valor-pago").value = itens.length ? String(r.valorPago).replace(".", ",") : "";
+  mostrarPreviaItensNota("nota-previa", itens, r);
+  sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  salvarNotaLista(itens, r);
+};
+if ($("nota-parte")) $("nota-parte").oninput = () => {
+  estadoPagamentosNota("lista").parteEditada = !!$("nota-parte").value.trim();
+  sincronizarParteNota("lista"); renderPagamentosNota("lista");
+  persistirLancamentoLista();
+};
+["nota-descricao", "nota-data", "nota-categoria"].forEach(id => {
+  if ($(id)) $(id).onchange = () => persistirLancamentoLista();
+});
+if ($("nota-pagamento-adicionar")) $("nota-pagamento-adicionar").onclick = () => adicionarPagamentoNotaLista();
+if ($("nota-lancar")) $("nota-lancar").onclick = lancarCompraLista;
 if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
   ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-total-itens", "notaav-desconto", "notaav-parte"].forEach(id => { if ($(id)) $(id).value = ""; });
-  ultimaChaveNotaAvulsa = ""; definirPagamentosNotaAvulsa(null, false); renderPagamentosNotaAvulsa(); atualizarResumoPagamentosNotaAvulsa();
+  estadoPagamentosNota("avulsa").ultimaChave = ""; definirPagamentosNotaAvulsa(null, false); renderPagamentosNotaAvulsa(); atualizarResumoPagamentosNotaAvulsa();
   urlsNotaQR["notaav-chave"] = "";
   mostrarPreviaItensNota("notaav-previa", []);
   statusNotaAvulsa("");
@@ -4143,13 +4397,13 @@ async function buscarProdutoDoCodigo(codigo, fetchFn) {
   const nomeAtual = campoNome ? campoNome.value.trim() : "";
   // Nome digitado à mão não é sobrescrito; só preenche vazio ou o que a busca pôs.
   if (nomeAtual && nomeAtual !== ultimoNomeAutomatico && !nomeAtual.startsWith("Produto ")) return null;
-  definirStatusCodigo("Buscando produto pelo código " + codigo + "…");
+  definirStatusCodigo("Buscando produto…");
   const achado = await consultarProdutoPorCodigo(codigo, fetchFn);
   if (soDigitos($("item-codigo") && $("item-codigo").value) !== codigo) return achado; // código mudou no meio
   if (achado && achado.nome) {
     if (campoNome) campoNome.value = achado.nome;
     ultimoNomeAutomatico = achado.nome;
-    definirStatusCodigo("Produto identificado: " + achado.nome + ". Confira, informe preço e quantidade.", "ok");
+    definirStatusCodigo("Produto identificado.", "ok");
     if ($("item-preco") && $("item-preco").focus) $("item-preco").focus();
   } else {
     definirStatusCodigo("Produto não encontrado. Digite o nome.", "erro");
@@ -4213,18 +4467,19 @@ function aplicarLeituraNotaQR(texto, destino) {
   // Campo mostra so a chave de 44 digitos; a URL do QR fica guardada
   // internamente (urlsNotaQR) p/ abrir a nota oficial e buscar na SEFAZ.
   if (destino === "avulsa") {
-    if ($("notaav-chave")) { if (chave !== ultimaChaveNotaAvulsa) { ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false; } $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
+    if ($("notaav-chave")) { const estado = estadoPagamentosNota("avulsa"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; } $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
     sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
       status: $("notaav-status"), previaId: "notaav-previa",
       campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),
       campoValorPago: $("notaav-valor"),
       aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
   } else {
-    if ($("nota-chave")) { $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
+    if ($("nota-chave")) { const estado = estadoPagamentosNota("lista"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; } $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
     atualizarStatusChave();
     sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"),
       status: $("nota-chave-status"), previaId: "nota-previa",
-      campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") });
+      campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago"),
+      aoPreencher: aoPreencherNotaLista });
   }
   return true;
 }
@@ -4274,14 +4529,14 @@ async function abrirCameraLeitura(opcoes) {
     }, 300);
   } catch (e) {
     pararCamera();
-    if (status) status.textContent = "Não consegui abrir a câmera (" + (e.message || e) + "). Feche e digite manualmente.";
+    if (status) status.textContent = "Câmera não abriu (" + (e.message || e) + ").";
   }
 }
 function abrirCameraCodigo() {
   return abrirCameraLeitura({
     titulo: "Ler código de barras",
-    instrucao: "Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.",
-    semSuporte: "Este navegador não lê código de barras pela câmera. Digite o código no campo ao lado — o nome do produto é buscado automaticamente.",
+    instrucao: "Enquadre o código de barras.",
+    semSuporte: "Câmera não suportada. Digite o código.",
     aoLer: bruto => {
       const codigo = soDigitos(bruto) || bruto;
       $("item-codigo").value = codigo;
@@ -4292,8 +4547,8 @@ function abrirCameraCodigo() {
 function abrirCameraNotaQR(destino) {
   return abrirCameraLeitura({
     titulo: "Ler QR Code da nota",
-    instrucao: "Enquadre o QR Code da nota dentro dos cantos, com a linha vermelha sobre ele.",
-    semSuporte: "Este navegador não lê QR Code pela câmera. Cole a chave da nota no campo ao lado.",
+    instrucao: "Enquadre o QR Code.",
+    semSuporte: "Câmera não suportada. Cole a chave.",
     formatos: ["qr_code"],
     aoLer: bruto => aplicarLeituraNotaQR(bruto, destino)
   });
@@ -4710,7 +4965,7 @@ function atualizarTotalCambio() {
   const moeda = $("dcb-moeda").value || "USD";
   $("dcb-total").textContent = c.valor > 0 && c.cambio > 0
     ? `Entra ${dinheiro(c.valor, moeda)} e sai do saldo em real: ${dinheiro(c.bruto, "BRL")} + taxa de ${dinheiro(c.taxaValor, "BRL")} = ${dinheiro(c.total, "BRL")}.`
-    : "Informe o valor que entra, o câmbio do momento e a taxa: o total que sai do saldo em real aparece aqui.";
+    : "";
 }
 function abrirCambio() {
   const contas = dados().contas.filter(c => moedasDaConta(c).length > 1);

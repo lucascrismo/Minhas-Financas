@@ -4,13 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=110">
+<link rel="stylesheet" href="style.css?v=111">
 </head>
 <body>
 <header class="topo">
   <div>
     <h1>💰 Gestão Financeira</h1>
-    <p class="sub">Finanças e lista de compras, num lugar só.</p>
   </div>
   <div id="conta" class="conta"></div>
 </header>
@@ -18,7 +17,6 @@
 <main class="w">
   <section id="sem-login" class="card centro" hidden>
     <h2>Entre para continuar</h2>
-    <p class="vazio">O acesso é com sua conta Google. Seus dados ficam guardados na nuvem e só quem você convidar consegue ver.</p>
     <button class="btn grande" id="btn-entrar">Entrar com Google</button>
   </section>
 
@@ -26,18 +24,15 @@
     <section id="modulo-inicio">
       <div class="card">
         <h2>Escolha onde entrar</h2>
-        <p class="vazio">Dois módulos, um login só. O acesso de cada pessoa é ajustado por módulo na aba Dados das Finanças.</p>
         <div class="modulos">
           <button class="modulo-card" id="entrar-financas" type="button">
             <span class="modulo-icone" aria-hidden="true">💰</span>
             <span class="modulo-nome">Finanças</span>
-            <span class="modulo-desc">Contas, cartões, faturas, lançamentos e compromissos.</span>
             <span class="modulo-acesso" id="acesso-financas"></span>
           </button>
           <button class="modulo-card" id="entrar-lista" type="button">
             <span class="modulo-icone" aria-hidden="true">🛒</span>
             <span class="modulo-nome">Lista de compras</span>
-            <span class="modulo-desc">Preço de prateleira somando em tempo real e conferência com a nota.</span>
             <span class="modulo-acesso" id="acesso-lista"></span>
           </button>
         </div>
@@ -73,8 +68,7 @@
         <label id="periodo-inicio-box" hidden>De <input type="date" id="periodo-inicio"></label>
         <label id="periodo-fim-box" hidden>Até <input type="date" id="periodo-fim"></label>
       </div>
-      <p class="vazio">O painel inteiro volta no tempo: saldos, reservado, faturas e previsto são calculados como estavam no fim do período escolhido, a partir dos lançamentos gravados. Pra ver lançamento por lançamento, use a aba Lançamentos e escolha o mês.</p>
-      <p><button class="btn sec" id="organizar-painel">Organizar quadrantes</button> <span class="vazio" id="organizar-ajuda" hidden>Arraste um quadrante pra posição que quiser. O olho oculta/mostra. Clique em Concluir pra salvar.</span></p>
+      <p><button class="btn sec" id="organizar-painel">Organizar quadrantes</button> <span class="vazio" id="organizar-ajuda" hidden>Arraste. 👁 oculta/mostra.</span></p>
       <div class="card" id="card-limites">
         <h2>Limites dos cartões</h2>
         <div id="grafico-cartoes"></div>
@@ -134,7 +128,6 @@
           <h2>Cartões</h2>
           <button class="btn" id="novo-cartao">+ Novo cartão</button>
         </div>
-        <p class="vazio">O cartão fica ligado a uma conta só para mapear os gastos e a fatura. Nenhuma transação real acontece aqui.</p>
         <div id="lista-cartoes"></div>
       </div>
     </section>
@@ -178,7 +171,6 @@
           </span>
         </div>
         <div class="cards" id="transporte-resumo"></div>
-        <p class="vazio">Na compra, o valor do saldo entra no cartão Urbs e a taxa é separada: ela não vira saldo. O total pago sai da conta que você escolher.</p>
         <div id="lista-transporte"></div>
       </div>
     </section>
@@ -186,7 +178,6 @@
     <section id="aba-casa" hidden>
       <div class="card">
         <div class="linha-titulo"><h2>Casa</h2></div>
-        <p class="vazio">Planejamento da compra da casa: deixe zerado o que não se aplica. Quando um valor mensal for preenchido, ele soma nas contas previstas e nas dívidas/compromissos do mês.</p>
         <div id="lista-casa"></div>
         <div class="acoes"><button class="btn" id="salvar-casa">Salvar valores da casa</button></div>
       </div>
@@ -195,17 +186,14 @@
     <section id="aba-dados" hidden>
       <div class="card">
         <h2>Dados e backup</h2>
-        <p class="vazio">Exporte uma cópia em JSON de vez em quando e guarde onde você guarda seus arquivos importantes.</p>
         <button class="btn sec" id="exportar">Exportar backup (JSON)</button>
         <h3>Compartilhar com outra pessoa</h3>
-        <p class="vazio">Convide pelo e-mail da conta Google da pessoa — parceiro, amigo, família, quem for. Ao entrar no site com esse e-mail, ela cai neste mesmo espaço vendo só o Painel e os Lançamentos, sem poder editar, e o nome dela é reconhecido automaticamente a partir da conta Google. Depois do convite, ajuste abaixo, pessoa por pessoa, o que cada uma pode ver ou editar em cada seção (Sem acesso, Só ver ou Pode editar) e clique em Salvar permissões. Cada item fica marcado com o nome de quem é, ou como Compartilhado.</p>
         <div class="filtros"><input id="convite-email" type="email" placeholder="e-mail da pessoa convidada" style="flex:1;min-width:220px">
         <button class="btn" id="convidar">Convidar</button></div>
         <div id="lista-membros"></div>
       </div>
       <div class="card" id="card-integracao-viagem">
         <h2>✈️ Integração com o site de viagem</h2>
-        <p class="vazio">Automática: gasto <strong>pago</strong> e despesa lançada na viagem entram aqui na categoria <strong>Viagem</strong>, sem duplicar; conversão de dólar feita num site aparece no outro. Item pendente ou só reservado não entra. Carteira de outra pessoa fica em <strong>Não sincronizar</strong> e não desconta nas suas contas — só sincroniza a sua, até habilitar a conta dela aqui. Na primeira ativação, o que já estava pago/comprado na viagem <strong>não</strong> é importado (já deve estar lançado aqui à mão) — só o que vier depois.</p>
         <p class="vazio" id="viagem-status" aria-live="polite">Verificando conexão com o site de viagem…</p>
         <div class="grade-viagem">
           <label class="campo-lista"><span>Viagem</span><select id="viagem-select"></select></label>
@@ -213,8 +201,8 @@
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="viagem-conectar" type="button">Conectar site de viagem</button><button class="btn sec" id="viagem-sincronizar" type="button">Sincronizar agora</button></span></div>
         </div>
         <div id="viagem-mapa"></div>
-        <label class="chk-viagem"><input type="checkbox" id="viagem-ativo"> Integração ativa (sincroniza sozinha ao abrir)</label>
-        <label class="chk-viagem"><input type="checkbox" id="viagem-importar-existentes"> Importar também o que já estava pago/comprado na viagem (cuidado: pode duplicar o que já foi lançado à mão aqui)</label>
+        <label class="chk-viagem"><input type="checkbox" id="viagem-ativo"> Integração ativa</label>
+        <label class="chk-viagem"><input type="checkbox" id="viagem-importar-existentes"> Importar existentes (pode duplicar)</label>
         <div class="acoes"><button class="btn" id="viagem-salvar" type="button">Salvar configuração da integração</button></div>
         <p class="vazio" id="viagem-resumo" aria-live="polite"></p>
       </div>
@@ -242,7 +230,6 @@
         <div class="cards lista-totais" id="lista-totais"></div>
         <div id="planejamento-lista" hidden>
           <h3>Planejar itens</h3>
-          <p class="vazio">Só o nome do que você quer comprar — arroz, feijão, leite… Quantidade é opcional; código de barras e preço você põe no mercado, nas opções abaixo. Enter adiciona e já foca no próximo item.</p>
           <div class="grade-planejamento">
             <label class="campo-lista planejamento-nome"><span>Item</span><input id="planejamento-nome" placeholder="Ex.: Arroz, feijão, leite"></label>
             <label class="campo-lista"><span>Quantidade (opcional)</span><input id="planejamento-qtd" type="text" inputmode="decimal" placeholder="1"></label>
@@ -258,15 +245,13 @@
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="item-camera" type="button">📷 Ler código</button><button class="btn" id="item-salvar" type="button">Adicionar</button><button class="btn sec" id="item-cancelar-edicao" type="button" hidden>Cancelar edição</button></span></div>
         </div>
         <p class="vazio codigo-status" id="item-codigo-status" aria-live="polite"></p>
-        <p class="vazio" id="item-ajuda">Sem lista pronta? Toque em “Compra avulsa” e registre cada produto ao pegar. Com lista, informe o preço da prateleira e marque a caixinha ao pegar.</p>
         <div id="lista-itens"></div>
       </div>
 
       <div class="card">
         <h2>Conferir com a nota (NFC-e)</h2>
-        <p class="vazio">Leia o QR Code da nota e toque em “Buscar itens na SEFAZ”: o QR só guarda o link da nota (os itens ficam na SEFAZ), então o site busca os itens lá. Como a SEFAZ bloqueia a leitura direta de outro site, a busca automática passa por um serviço intermediário — o site pede sua autorização antes, porque ele verá o link da nota. Sem autorizar, abra a nota oficial, selecione tudo, copie e toque em “Colar itens copiados” — o site reconhece só os itens (produto, quantidade, valor e código), ignorando o resto da página. Também dá para tocar em “Anexar foto/print/PDF”: foto ou print com QR Code preenche a chave, e o texto da imagem/PDF (ex.: print do app Nota Paraná, incluindo a chave em “Informações gerais da Nota”) é lido e passa pelo mesmo reconhecimento de itens, desconto e valor pago — confira a prévia, porque a leitura de imagem (OCR) pode errar algum dígito.</p>
         <div class="grade-nota-chave">
-          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
+          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Chave de 44 dígitos"></label>
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="nota-anexar" type="button">📎 Anexar foto/print/PDF</button><input id="nota-anexo-arquivo" type="file" accept="image/*,.pdf,.txt,.csv" hidden><button class="btn sec" id="nota-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="nota-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="nota-colar" type="button">📋 Colar itens copiados</button></span></div>
         </div>
         <p class="vazio" id="nota-chave-status"></p>
@@ -278,18 +263,32 @@
         </div>
         <div class="acoes"><button class="btn" id="nota-comparar" type="button">Comparar prateleira × nota</button><button class="btn sec" id="nota-limpar" type="button">Limpar nota</button></div>
         <div id="nota-resultado"></div>
+        <div class="lancar-compra-lista">
+          <h3>Lançar compra</h3>
+          <div class="grade-lista-topo">
+            <label class="campo-lista"><span>Descrição / loja</span><input id="nota-descricao" placeholder="Ex.: Mercado"></label>
+            <label class="campo-lista"><span>Data da compra</span><input id="nota-data" type="date"></label>
+            <label class="campo-lista"><span>Categoria nas Finanças</span><select id="nota-categoria"></select></label>
+            <label class="campo-lista"><span>Valor da sua parte (R$)</span><input id="nota-parte" type="text" inputmode="decimal" placeholder="Igual ao valor pago"></label>
+          </div>
+          <div class="linha-titulo"><h3>Como você pagou a sua parte</h3></div>
+          <div id="nota-pagamentos"></div>
+          <p class="vazio codigo-status" id="nota-pagamentos-resumo" aria-live="polite"></p>
+          <div class="acoes"><button class="btn sec" id="nota-pagamento-adicionar" type="button">+ Adicionar forma de pagamento</button></div>
+          <p class="vazio codigo-status" id="nota-lancar-status" aria-live="polite"></p>
+          <div class="acoes"><button class="btn" id="nota-lancar" type="button">Lançar compra nas Finanças</button></div>
+        </div>
       </div>
       </div>
       <div id="lista-aba-nota" hidden>
       <div class="card">
         <div class="linha-titulo"><h2>🧾 Lançar nota avulsa</h2></div>
-        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, informe o valor da sua parte (se a nota foi dividida) e como você pagou — pode ser mais de uma forma: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”. Ou toque em “Anexar foto/print/PDF” se você já tem a foto, o print (ex.: app Nota Paraná, com a chave em “Informações gerais da Nota” no rodapé da tela) ou o PDF da nota: o site tenta ler o QR Code e o texto do anexo e preencher chave, itens, desconto e valor pago.</p>
         <div class="grade-nota-chave">
-          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
+          <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos"></label>
           <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-anexar" type="button">📎 Anexar foto/print/PDF</button><input id="notaav-anexo-arquivo" type="file" accept="image/*,.pdf,.txt,.csv" hidden><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="notaav-colar" type="button">📋 Colar itens copiados</button></span></div>
         </div>
         <p class="vazio codigo-status" id="notaav-status" aria-live="polite"></p>
-        <label class="campo-lista campo-cheio"><span>Itens da nota (preenchem sozinhos na busca automática; senão cole da nota oficial)</span><textarea id="notaav-itens" rows="6" placeholder="Arroz 5kg; 1; 24,99; 7891234567890"></textarea></label>
+        <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="notaav-itens" rows="6" placeholder="Arroz 5kg; 1; 24,99; 7891234567890"></textarea></label>
         <div id="notaav-previa"></div>
         <div class="grade-lista-topo">
           <label class="campo-lista"><span>Descrição / loja</span><input id="notaav-descricao" placeholder="Ex.: Mercado da esquina"></label>
@@ -300,7 +299,6 @@
           <label class="campo-lista"><span>Data da compra</span><input id="notaav-data" type="date"></label>
           <label class="campo-lista"><span>Categoria nas Finanças</span><select id="notaav-categoria"></select></label>
         </div>
-        <p class="vazio">Nota dividida com alguém? Ponha em “Valor da sua parte” só o que você pagou — é só isso que abate nas suas contas. Abaixo, informe como pagou a sua parte: pode adicionar quantas formas precisar (parte no débito, parte no crédito parcelado, parte no Sodexo…), e a soma precisa fechar com a sua parte.</p>
         <div class="linha-titulo"><h3>Como você pagou a sua parte</h3></div>
         <div id="notaav-pagamentos"></div>
         <p class="vazio codigo-status" id="notaav-pagamentos-resumo" aria-live="polite"></p>
@@ -319,10 +317,9 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 110 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 111 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
-  <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
   <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
   <div class="grade2">
     <label>Valor previsto (R$) <input id="dpv-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
@@ -354,18 +351,16 @@
       <input id="dc-data" type="date">
     </label>
   </div>
-  <p class="vazio" id="dc-saldos-ajuda">Saldos da conta, um por moeda (ex.: Nomad com real, dólar e euro na mesma conta):</p>
+  <p class="vazio" id="dc-saldos-ajuda">Saldos por moeda:</p>
   <div id="dc-saldos"></div>
   <button class="btn sec" id="dc-add-moeda" type="button">+ Adicionar outra moeda</button>
   <div class="grade2" id="dc-sodexo-box" hidden>
     <label>Saldo refeição (R$) <input id="dc-sodexo-refeicao" type="text" inputmode="decimal" placeholder="0,00"></label>
     <label>Saldo alimentação (R$) <input id="dc-sodexo-alimentacao" type="text" inputmode="decimal" placeholder="0,00"></label>
   </div>
-  <p class="vazio" id="dc-sodexo-ajuda" hidden>Conta de vale (Sodexo): informe os dois saldos separados. No painel eles aparecem em card próprio, fora do “sobrou pra gastar”, e cada gasto no vale abate do bolso escolhido.</p>
   <label id="dc-investido-box">Guardado em investimento (R$, não disponível pra gastar)
     <input id="dc-investido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
-  <p class="vazio" id="dc-investido-ajuda">O investimento aparece separado no painel e não entra no saldo em caixa. Quando resgatar, lance uma receita na conta e baixe esse valor aqui.</p>
   <label>De quem é
     <select id="dc-dono">
       
@@ -386,7 +381,6 @@
 
 <dialog id="dlg-cambio">
   <h2>Converter moeda</h2>
-  <p class="vazio">Compra de moeda dentro da mesma conta (ex.: real vira dólar na Nomad): o total em real, já com a taxa, abate do saldo em real e o valor comprado entra no saldo da moeda.</p>
   <label>Conta <select id="dcb-conta"></select></label>
   <div class="grade2">
     <label>Comprar (moeda que entra) <select id="dcb-moeda"></select></label>
@@ -413,7 +407,6 @@
 
 <dialog id="dlg-pix-credito">
   <h2>Pix no crédito parcelado</h2>
-  <p class="vazio">Ex.: ShopeePay. O valor recebido entra como saldo positivo na conta escolhida; a dívida a prazo (geralmente com juros) fica separada, parcelada nos meses seguintes.</p>
   <label>Descrição <input id="dpx-descricao" placeholder="Ex.: Pix ShopeePay"></label>
   <div class="grade2">
     <label>Entrou em qual conta <select id="dpx-conta"></select></label>
@@ -470,11 +463,9 @@
   <label>Limite disponível hoje, conforme o app do banco (opcional)
     <input id="dk-disponivel" type="number" step="0.01" inputmode="decimal" placeholder="Ex.: 15,86">
   </label>
-  <p class="vazio">Informe o disponível que o app do banco mostra <strong>agora</strong> e salve: ele vira a base recalibrada. Os lançamentos que já existem são considerados já refletidos nesse valor e <strong>não descontam de novo</strong>; só compras, pagamentos e crédito extra feitos depois de salvar mexem no disponível. Se o número ficar estranho, informe o valor atual do app outra vez e salve para recalibrar.</p>
   <label>Crédito extra / saldo positivo (pagamento antecipado)
     <input id="dk-extra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
   </label>
-  <p class="vazio">Se você pagou a fatura adiantado e o cartão ficou com saldo positivo, informe aqui: o crédito extra abate as próximas faturas, da mais antiga pra mais nova, e aumenta o limite disponível.</p>
   <label>Cor da barra no painel
     <input id="dk-cor" type="color" value="#0b6e4f">
   </label>
@@ -525,7 +516,6 @@
       <option value="outro">Outro</option>
     </select>
   </label>
-  <p class="vazio" id="dl-forma-ajuda"></p>
   <div class="grade2">
     <label id="dl-conta-box"><span id="dl-conta-rotulo">Conta</span> <select id="dl-conta"></select></label>
     <label id="dl-moeda-box">Moeda <select id="dl-moeda"></select></label>
@@ -545,7 +535,6 @@
     <label>Valor de cada parcela <input id="dl-valor-parcela" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label>Primeira parcela na fatura de <input id="dl-fatura-inicio" type="month"></label>
   </div>
-  <p class="vazio" id="dl-credito-ajuda" hidden>Compra no crédito não sai do saldo agora: entra na fatura. O valor acima é o total da compra; a parcela é calculada e pode ser editada se tiver juros.</p>
   <div class="grade2">
     <label>De quem é
       <select id="dl-dono">
@@ -574,7 +563,6 @@
     <label>Valor pago <input id="dp-valor" type="number" step="0.01" min="0" inputmode="decimal"></label>
   </div>
   <label>Saiu de qual conta <select id="dp-conta"></select></label>
-  <p class="vazio">Pagar a fatura não é um gasto novo: o gasto foi a compra. Aqui só sai o dinheiro da conta escolhida. Se pagar mais que o valor da fatura, o que sobrar vira crédito extra automaticamente: abate as próximas faturas e soma no limite disponível.</p>
   <div class="acoes">
     <button class="btn" id="dp-salvar">Registrar pagamento</button>
     <button class="btn sec" id="dp-cancelar">Cancelar</button>
@@ -601,7 +589,6 @@
     <label>Começa a pagar em (mês/ano) <input id="dcomp-mes-inicio" type="month"></label>
     <label>Último mês (opcional) <input id="dcomp-mes-fim" type="month"></label>
   </div>
-  <p class="vazio">Ex.: conta de luz que vence dia 5, mas a primeira é em janeiro: escolha janeiro aqui e ela não entra nas previstas nem nas dívidas de dezembro. Deixe vazio se já vale todo mês.</p>
   <div class="grade2">
     <label>Onde cobra
       <select id="dcomp-onde">
@@ -682,7 +669,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=110"></script>
-<script type="module" src="firebase.js?v=110"></script>
+<script src="app.js?v=111"></script>
+<script type="module" src="firebase.js?v=111"></script>
 </body>
 </html>
