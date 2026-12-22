@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=111">
+<link rel="stylesheet" href="style.css?v=112">
 </head>
 <body>
 <header class="topo">
@@ -317,7 +317,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 111 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 112 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
@@ -656,9 +656,10 @@
 
 <dialog id="dlg-camera">
   <h2 id="camera-titulo">Ler código de barras</h2>
-  <p class="vazio" id="camera-status">Enquadre o código de barras dentro dos cantos, com a linha vermelha sobre ele.</p>
-  <div class="camera-palco">
+  <p class="vazio" id="camera-status">Enquadre o código. Toque na tela para focar.</p>
+  <div class="camera-palco" id="camera-palco" title="Toque para focar">
     <video id="camera-video" playsinline muted></video>
+    <span class="camera-foco" id="camera-foco" aria-hidden="true" hidden></span>
     <div class="camera-mira" aria-hidden="true">
       <span class="camera-canto canto-tl"></span><span class="camera-canto canto-tr"></span>
       <span class="camera-canto canto-bl"></span><span class="camera-canto canto-br"></span>
@@ -669,7 +670,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=111"></script>
-<script type="module" src="firebase.js?v=111"></script>
+<script src="app.js?v=112"></script>
+<script type="module" src="firebase.js?v=112"></script>
 </body>
 </html>

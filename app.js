@@ -2258,13 +2258,26 @@ function parseItensNotaColados(texto) {
       return { id: uid(), nome, qtd, preco, codigo };
     }).filter(Boolean);
 }
+// v112: codigo de barras compara so digitos dos dois lados; EAN-13 e o
+// mesmo codigo sem o zero a esquerda (UPC) tambem casam.
+function codigosProdutoIguais(a, b) {
+  a = soDigitos(a); b = soDigitos(b);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const sa = a.replace(/^0+/, ""), sb = b.replace(/^0+/, "");
+  return sa.length >= 8 && sa === sb;
+}
 // Compara prateleira × nota: casa por código de barras e, sem código,
 // pelo nome normalizado. Diferença a mais = (nota - prateleira) × qtd da nota.
 function compararNota(itensLista, itensNota, opcoes) {
   const usados = new Set();
   const linhas = (itensNota || []).map(nota => {
     let item = null;
-    if (nota.codigo) item = (itensLista || []).find(i => !usados.has(i.id) && soDigitos(i.codigo) === nota.codigo) || null;
+    // Codigo pode ter ficado grudado no nome (OCR): aproveita mesmo assim.
+    const codNota = soDigitos(nota.codigo)
+      || (String(nota.nome || "").match(/\d{8,14}/) || [""])[0];
+    if (codNota) item = (itensLista || []).find(i => !usados.has(i.id)
+      && codigosProdutoIguais(i.codigo, codNota)) || null;
     if (!item) item = (itensLista || []).find(i => !usados.has(i.id)
       && normalizarNomeProduto(i.nome) === normalizarNomeProduto(nota.nome)) || null;
     if (item) usados.add(item.id);
@@ -2299,7 +2312,7 @@ function ultimoPrecoProduto(item, listaId) {
   listasCompras().forEach(l => {
     if (l.id === listaId) return;
     (l.itens || []).forEach(i => {
-      const mesmo = (item.codigo && soDigitos(i.codigo) === soDigitos(item.codigo))
+      const mesmo = (item.codigo && codigosProdutoIguais(i.codigo, item.codigo))
         || normalizarNomeProduto(i.nome) === normalizarNomeProduto(item.nome);
       if (mesmo && Number(i.preco) > 0) achado = { preco: Number(i.preco), mercado: l.mercado || l.nome || "" };
     });
@@ -2546,16 +2559,36 @@ function totalConfereNota(qtd, preco, total) {
 }
 function limparNomeItemNota(nome) {
   return String(nome || "")
-    .replace(/\(\s*c[óoe]d[i1l]go\s*:?\s*\d{1,14}\s*\)/gi, " ")
-    .replace(/\bc[óoe]d[i1l]go\s*:?\s*\d{1,14}\b/gi, " ")
+    // v112: print Nota Parana quebra "(Codigo: Vl. Total / 8852008303155)"
+    // em duas linhas; o nome nao pode ficar com "(Codigo:" pendurado.
+    .replace(/\(\s*c[óoe]d[i1l]go\b[^)]*\)/gi, " ")
+    .replace(/\(\s*c[óoe]d[i1l]go\b.*$/i, " ")
+    .replace(/\bc[óoe]d[i1l]go\s*:?\s*\d[\d ]{2,20}\d\b/gi, " ")
+    .replace(/\bc[óoe]d[i1l]go\s*:?\s*$/i, " ")
     // v110: print do Nota Parana poe o cabecalho da coluna do total na
     // mesma linha do produto ("REFRI... VI. Total" no OCR) ou sozinho na
     // linha seguinte; nao e parte do nome.
     .replace(/\b(?:vl|vi|v1|valor)\.?\s*(?:total|unit(?:[áa]rio)?)\.?\b/gi, " ")
-    .replace(/\s+/g, " ").replace(/^[-–—:;|]+|[-–—:;|]+$/g, "").trim();
+    .replace(/\s+/g, " ").replace(/^[-–—:;|(]+|[-–—:;|(]+$/g, "").trim();
 }
 function ehLinhaCabecalhoNota(linha) {
   return /cnpj|danfe|documento\s+auxiliar|nota\s+fiscal|consumidor|descri[cç][aã]o|quantidade|forma\s+de\s+pagamento|chave\s+de\s+acesso|protocolo|emiss[aã]o|s[ée]rie|tributo|desconto|acr[ée]scimo|troco|valor\s+(total|a\s+pagar|pago)|qtd\.?\s*total|total\s+de\s+itens|inscri[cç][aã]o|telefone|cep\b|endere[cç]o|consulte|qr\s*code|via\s+consumidor|nfc-?e\s*n|^(?:vl|vi|v1|valor)\.?\s*(?:total|unit)/i.test(linha);
+}
+// v112: codigo do item mesmo com o rotulo quebrado pelo layout/OCR:
+// "(Codigo: Vl. Total\n8852008303155)", codigo agrupado com espacos ou
+// sozinho na linha. Vale o ultimo rotulo do trecho (o do item atual).
+function extrairCodigoItemNota(trecho) {
+  const t = String(trecho || "");
+  let codigo = "";
+  for (const m of t.matchAll(/(?:c[óoe]d[i1l]go|cod\.?|ean|gtin)\s*:?[^\d]{0,40}?(\d(?:[ ]?\d){3,20})/gi)) {
+    const digitos = soDigitos(m[1]);
+    if (digitos.length >= 4 && digitos.length <= 14) codigo = digitos;
+  }
+  if (codigo) return codigo;
+  for (const m of t.matchAll(/^\s*\(?(\d{8,14})\)?\s*$/gm)) codigo = m[1];
+  if (codigo) return codigo;
+  const mParen = t.match(/\((\d{4,14})\)/);
+  return mParen ? mParen[1] : "";
 }
 // 1) Blocos com rotulos: acha "Qtde.: qtd UN: un Vl. Unit.: preco" no texto
 // inteiro (rotulo e valor podem estar em linhas diferentes) e volta nas
@@ -2581,10 +2614,7 @@ function parseNotaRotulos(limpo) {
     const trecho = limpo.slice(fimAnterior, m.index);
     fimAnterior = re.lastIndex;
     if (!(qtd > 0) || !(preco >= 0)) continue;
-    let codigo = "";
-    const mCod = trecho.match(/(?:c[óoe]d[i1l]go|cod\.?|ean|gtin)\s*:?\s*(\d{1,14})/i)
-      || trecho.match(/\((\d{4,14})\)/);
-    if (mCod) codigo = soDigitos(mCod[1]);
+    let codigo = extrairCodigoItemNota(trecho);
     const linhas = trecho.split(/\r?\n|\t/).map(l => l.trim()).filter(Boolean);
     let nome = "";
     for (let i = linhas.length - 1; i >= 0 && !nome; i--) {
@@ -2614,8 +2644,8 @@ function parseNotaTabela(limpo) {
         && parte.length > (partes[melhor] || "").length) ? i : melhor, -1);
     if (idxNome < 0) return;
     const nome = limparNomeItemNota(partes[idxNome]);
-    let codigo = "";
-    if (idxNome > 0 && /^\d{1,14}$/.test(partes[idxNome - 1])) codigo = partes[idxNome - 1];
+    let codigo = extrairCodigoItemNota(partes[idxNome]);
+    if (!codigo && idxNome > 0 && /^\d{1,14}$/.test(partes[idxNome - 1])) codigo = partes[idxNome - 1];
     let resto = partes.slice(idxNome + 1);
     // nome ; codigo ; qtd ; un ; preco ; total
     if (resto.length >= 3 && /^\d{4,14}$/.test(resto[0])) { codigo = codigo || resto[0]; resto = resto.slice(1); }
@@ -2636,11 +2666,11 @@ function parseNotaDanfe(limpo) {
   const reLinha = new RegExp("^(.+?)\\s+(" + num + ")\\s+(?:" + UNIDADES_NOTA + ")\\.?\\s*(?:x|X)?\\s*(" + num + ")\\s+(" + num + ")$", "i");
   const reLinhaSemUn = new RegExp("^(\\d{1,14})\\s+(.+?)\\s+(" + num + ")\\s+(" + num + ")\\s+(" + num + ")$", "i");
   const separarCodigo = texto => {
-    let codigo = "", nome = limparNomeItemNota(texto);
+    let codigo = extrairCodigoItemNota(texto), nome = limparNomeItemNota(texto);
     let mm = nome.match(/^(\d{1,3})\s+(\d{4,14})\s+(.+)$/);
-    if (mm) { codigo = mm[2]; nome = mm[3].trim(); }
-    else if ((mm = nome.match(/^(\d{1,14})\s*[-–]\s*(.+)$/))) { codigo = mm[1]; nome = mm[2].trim(); }
-    else if ((mm = nome.match(/^(\d{1,14})\s+(.+)$/)) && nomeItemNotaValido(mm[2])) { codigo = mm[1]; nome = mm[2].trim(); }
+    if (mm) { if (!codigo) codigo = mm[2]; nome = mm[3].trim(); }
+    else if ((mm = nome.match(/^(\d{1,14})\s*[-–]\s*(.+)$/))) { if (!codigo) codigo = mm[1]; nome = mm[2].trim(); }
+    else if ((mm = nome.match(/^(\d{1,14})\s+(.+)$/)) && nomeItemNotaValido(mm[2])) { if (!codigo) codigo = mm[1]; nome = mm[2].trim(); }
     return { codigo, nome };
   };
   for (let i = 0; i < linhas.length; i++) {
@@ -2685,7 +2715,8 @@ function parseNotaCelulasPorLinha(limpo) {
       if (!ehNumeroNota(j.qtd) || !ehNumeroNota(j.preco) || !ehNumeroNota(j.total)) continue;
       const qtd = numeroNota(j.qtd), preco = numeroNota(j.preco), total = numeroNota(j.total);
       if (!(qtd > 0) || !totalConfereNota(qtd, preco, total)) continue;
-      itens.push({ id: uid(), nome: limparNomeItemNota(j.nome), qtd, preco, codigo: soDigitos(j.codigo || "") });
+      itens.push({ id: uid(), nome: limparNomeItemNota(j.nome), qtd, preco,
+        codigo: soDigitos(j.codigo || "") || extrairCodigoItemNota(j.nome) });
       i += j.tam - 1;
       break;
     }
@@ -4448,17 +4479,76 @@ function escolherCameraTraseira(dispositivos) {
   return pontuarCameraTraseira(ordenadas[0].label) > 0 ? ordenadas[0] : null;
 }
 async function ajustarZoomCamera(stream) {
+  const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+  if (!track || !track.applyConstraints) return;
+  let caps = {};
+  try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
+  // Zoom e foco separados: se um falhar, o outro nao se perde (v112).
+  if (caps.zoom && caps.zoom.max > 1) {
+    try {
+      await track.applyConstraints({ advanced: [{ zoom:
+        Math.min(caps.zoom.max, Math.max(1.5, Math.min(2, caps.zoom.max))) }] });
+    } catch (e) { /* zoom e melhoria, nunca trava a leitura */ }
+  }
+  // Foco continuo no centro: QR de nota impressa desfocava (22/12/2026).
+  await focarCameraNoPonto(0.5, 0.5, track, true);
+}
+// v112: toque na tela da camera tenta focar naquele ponto
+// (focusMode/pointsOfInterest quando o aparelho suporta) e depois volta
+// ao foco continuo. Sem suporte, nao quebra nada.
+async function focarCameraNoPonto(x, y, track, continuoDireto) {
+  track = track || (cameraStream && cameraStream.getVideoTracks
+    && cameraStream.getVideoTracks()[0]);
+  if (!track || !track.applyConstraints) return false;
+  let caps = {};
+  try { caps = (track.getCapabilities && track.getCapabilities()) || {}; } catch (e) {}
+  const modos = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+  const ponto = { x: Math.min(1, Math.max(0, Number(x) || 0.5)),
+    y: Math.min(1, Math.max(0, Number(y) || 0.5)) };
+  const comPonto = "pointsOfInterest" in caps;
+  const tentativas = [];
+  if (!continuoDireto && modos.includes("single-shot"))
+    tentativas.push(comPonto ? { focusMode: "single-shot", pointsOfInterest: [ponto] }
+      : { focusMode: "single-shot" });
+  if (modos.includes("continuous"))
+    tentativas.push(comPonto ? { focusMode: "continuous", pointsOfInterest: [ponto] }
+      : { focusMode: "continuous" });
+  if (comPonto && !continuoDireto) tentativas.push({ pointsOfInterest: [ponto] });
+  for (const avancado of tentativas) {
+    try {
+      await track.applyConstraints({ advanced: [avancado] });
+      if (avancado.focusMode === "single-shot" && modos.includes("continuous")) {
+        const timer = setTimeout(() => {
+          try { track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); }
+          catch (e) {}
+        }, 1500);
+        if (timer && timer.unref) timer.unref();
+      }
+      return true;
+    } catch (e) { /* tenta o proximo jeito */ }
+  }
+  return false;
+}
+function aoTocarCamera(ev) {
+  const palco = $("camera-palco") || $("camera-video");
+  if (!palco || !ev) return;
+  let x = 0.5, y = 0.5;
   try {
-    const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
-    if (!track || !track.getCapabilities || !track.applyConstraints) return;
-    const caps = track.getCapabilities() || {};
-    const avancado = {};
-    if (caps.zoom && caps.zoom.max > 1)
-      avancado.zoom = Math.min(caps.zoom.max, Math.max(1.5, Math.min(2, caps.zoom.max)));
-    if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous"))
-      avancado.focusMode = "continuous";
-    if (Object.keys(avancado).length) await track.applyConstraints({ advanced: [avancado] });
-  } catch (e) { /* zoom/foco são melhoria, nunca travam a leitura */ }
+    const r = palco.getBoundingClientRect();
+    if (r && r.width > 0 && typeof ev.clientX === "number") {
+      x = (ev.clientX - r.left) / r.width;
+      y = (ev.clientY - r.top) / r.height;
+    }
+  } catch (e) {}
+  const anel = $("camera-foco");
+  if (anel) {
+    anel.hidden = false;
+    if (anel.style) { anel.style.left = (x * 100) + "%"; anel.style.top = (y * 100) + "%"; }
+    if (anel.classList) { anel.classList.remove("focando"); void anel.offsetWidth;
+      anel.classList.add("focando"); }
+  }
+  if ($("camera-status")) $("camera-status").textContent = "Focando…";
+  focarCameraNoPonto(x, y);
 }
 function aplicarLeituraNotaQR(texto, destino) {
   const bruto = String(texto || "").trim();
@@ -4535,7 +4625,7 @@ async function abrirCameraLeitura(opcoes) {
 function abrirCameraCodigo() {
   return abrirCameraLeitura({
     titulo: "Ler código de barras",
-    instrucao: "Enquadre o código de barras.",
+    instrucao: "Enquadre o código. Toque na tela para focar.",
     semSuporte: "Câmera não suportada. Digite o código.",
     aoLer: bruto => {
       const codigo = soDigitos(bruto) || bruto;
@@ -4547,7 +4637,7 @@ function abrirCameraCodigo() {
 function abrirCameraNotaQR(destino) {
   return abrirCameraLeitura({
     titulo: "Ler QR Code da nota",
-    instrucao: "Enquadre o QR Code.",
+    instrucao: "Enquadre o QR Code. Toque na tela para focar.",
     semSuporte: "Câmera não suportada. Cole a chave.",
     formatos: ["qr_code"],
     aoLer: bruto => aplicarLeituraNotaQR(bruto, destino)
@@ -4556,6 +4646,8 @@ function abrirCameraNotaQR(destino) {
 if ($("item-camera")) $("item-camera").onclick = abrirCameraCodigo;
 if ($("nota-qr")) $("nota-qr").onclick = () => abrirCameraNotaQR("lista");
 if ($("notaav-qr")) $("notaav-qr").onclick = () => abrirCameraNotaQR("avulsa");
+if ($("camera-palco") && $("camera-palco").addEventListener)
+  $("camera-palco").addEventListener("click", aoTocarCamera);
 if ($("camera-fechar")) $("camera-fechar").onclick = () => { pararCamera(); if ($("dlg-camera").close) $("dlg-camera").close(); };
 if ($("dlg-camera") && $("dlg-camera").addEventListener) $("dlg-camera").addEventListener("close", pararCamera);
 
