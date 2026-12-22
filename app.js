@@ -2013,12 +2013,12 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-anexar", "nota-anexo-arquivo", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar", "nota-descricao", "nota-data", "nota-categoria", "nota-parte", "nota-pagamento-adicionar", "nota-lancar",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-anexar", "nota-anexo-arquivo", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar", "nota-descricao", "nota-data", "nota-categoria", "nota-dividir", "nota-parte", "nota-pagamento-adicionar", "nota-lancar",
      "notaav-chave", "notaav-qr", "notaav-anexar", "notaav-anexo-arquivo", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
-     "notaav-total-itens", "notaav-desconto", "notaav-parte", "notaav-categoria", "notaav-pagamento-adicionar", "notaav-lancar", "notaav-limpar"];
+     "notaav-total-itens", "notaav-desconto", "notaav-dividir", "notaav-parte", "notaav-categoria", "notaav-pagamento-adicionar", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (compraListaLancada())
-    ["nota-descricao", "nota-data", "nota-categoria", "nota-parte", "nota-pagamento-adicionar", "nota-lancar"]
+    ["nota-descricao", "nota-data", "nota-categoria", "nota-dividir", "nota-parte", "nota-pagamento-adicionar", "nota-lancar"]
       .forEach(id => { const el = $(id); if (el) el.disabled = true; });
   if (!podeEditarSecao("lista")) {
     const caixaLista = $("modulo-lista");
@@ -3481,16 +3481,16 @@ function montarLancamentoNotaAvulsa(op) {
 // lista (normal ou avulsa). Um lancamento nas Financas por pagamento;
 // dedupe pela chave quando houver, e a lista lancada nao lanca de novo.
 const estadosPagamentosNota = {
-  avulsa: { pagamentos: null, parteEditada: false, ultimaChave: "" },
-  lista: { pagamentos: null, parteEditada: false, ultimaChave: "", listaId: "" }
+  avulsa: { pagamentos: null, parteEditada: false, pessoas: 1, ultimaChave: "" },
+  lista: { pagamentos: null, parteEditada: false, pessoas: 1, ultimaChave: "", listaId: "" }
 };
 function estadoPagamentosNota(destino) {
   return estadosPagamentosNota[destino === "lista" ? "lista" : "avulsa"];
 }
 function idsPagamentosNota(destino) {
   return destino === "lista"
-    ? { parte: "nota-parte", pagamentos: "nota-pagamentos", resumo: "nota-pagamentos-resumo", data: "nota-data" }
-    : { parte: "notaav-parte", pagamentos: "notaav-pagamentos", resumo: "notaav-pagamentos-resumo", data: "notaav-data" };
+    ? { parte: "nota-parte", dividir: "nota-dividir", pagamentos: "nota-pagamentos", resumo: "nota-pagamentos-resumo", data: "nota-data" }
+    : { parte: "notaav-parte", dividir: "notaav-dividir", pagamentos: "notaav-pagamentos", resumo: "notaav-pagamentos-resumo", data: "notaav-data" };
 }
 const fmtValorCampo = v => String(arred2(v)).replace(".", ",");
 function novoPagamentoNota(valor) {
@@ -3523,17 +3523,45 @@ function valorBaseNota(destino) {
 function valorParteNota(destino) {
   const campo = $(idsPagamentosNota(destino).parte);
   const parte = parseValorBR(campo && campo.value);
-  return parte > 0 ? arred2(parte) : arred2(valorBaseNota(destino));
+  return parte > 0 ? arred2(parte) : arred2(valorBaseNota(destino) / pessoasDivisaoNota(destino));
 }
 function valorParteNotaAvulsa() { return valorParteNota("avulsa"); }
 function valorParteNotaLista() { return valorParteNota("lista"); }
-// Parte segue o valor pago ate editar a parte na mao (nota dividida).
+// v113: dividir em N pessoas calcula a parte; o valor da parte continua
+// editavel direto (editar na mao manda ate mudar o numero de pessoas).
+function pessoasDivisaoNota(destino) {
+  const estado = estadoPagamentosNota(destino);
+  const campo = $(idsPagamentosNota(destino).dividir);
+  const n = Math.min(100, Math.max(1, Math.round(Number(campo && campo.value) || estado.pessoas || 1)));
+  estado.pessoas = n;
+  return n;
+}
+function definirDivisaoNota(destino, pessoas) {
+  const estado = estadoPagamentosNota(destino);
+  estado.pessoas = Math.min(100, Math.max(1, Math.round(Number(pessoas) || 1)));
+  estado.parteEditada = false; // recalcular pela divisao
+  const campo = $(idsPagamentosNota(destino).dividir);
+  if (campo) campo.value = estado.pessoas;
+  sincronizarParteNota(destino);
+  renderPagamentosNota(destino);
+  if (destino === "lista") persistirLancamentoLista();
+  return estado.pessoas;
+}
+function resetarDivisaoNota(destino) {
+  const estado = estadoPagamentosNota(destino);
+  estado.pessoas = 1;
+  const campo = $(idsPagamentosNota(destino).dividir);
+  if (campo) campo.value = 1;
+}
+// Parte segue o valor pago (dividido pelas pessoas) ate editar na mao.
 function sincronizarParteNota(destino) {
   const estado = estadoPagamentosNota(destino);
   const campoParte = $(idsPagamentosNota(destino).parte);
   const pago = valorBaseNota(destino);
-  if (!estado.parteEditada && campoParte)
-    campoParte.value = pago > 0 ? fmtValorCampo(pago) : "";
+  if (!estado.parteEditada && campoParte) {
+    const parte = pago > 0 ? arred2(pago / pessoasDivisaoNota(destino)) : 0;
+    campoParte.value = parte > 0 ? fmtValorCampo(parte) : "";
+  }
   const pags = garantirPagamentosNota(destino);
   if (pags.length === 1) { // pagamento unico acompanha a parte
     pags[0].valor = valorParteNota(destino);
@@ -3775,7 +3803,7 @@ function persistirLancamentoLista() {
   if (!atual || !podeEditarSecao("lista")) return;
   const estado = estadoPagamentosNota("lista");
   atual.nota = { ...(atual.nota || {}),
-    parte: valorParteNota("lista"), parteEditada: estado.parteEditada,
+    parte: valorParteNota("lista"), parteEditada: estado.parteEditada, pessoas: pessoasDivisaoNota("lista"),
     pagamentos: garantirPagamentosNota("lista").map(p => ({ ...p })),
     descricaoLancamento: $("nota-descricao") ? $("nota-descricao").value.trim() : "",
     dataLancamento: $("nota-data") ? $("nota-data").value : "",
@@ -3808,6 +3836,8 @@ function prepararLancamentoLista() {
     estado.pagamentos = Array.isArray(nota.pagamentos) && nota.pagamentos.length
       ? nota.pagamentos.map(p => ({ ...novoPagamentoNota(p.valor), ...p })) : null;
     estado.parteEditada = !!nota.parteEditada;
+    estado.pessoas = Math.min(100, Math.max(1, Math.round(Number(nota.pessoas) || 1)));
+    if ($("nota-dividir")) $("nota-dividir").value = estado.pessoas;
     estado.ultimaChave = extrairChaveNFCe(nota.chave);
     if ($("nota-parte")) $("nota-parte").value = Number(nota.parte) > 0 ? fmtValorCampo(nota.parte) : "";
     if ($("nota-descricao")) $("nota-descricao").value =
@@ -3891,12 +3921,12 @@ function lancarCompraLista() {
     lancamentoId: lancs[i].id }));
   atual.nota = { ...(atual.nota || {}), chave, url: urlNotaQRGuardada($("nota-chave")),
     itens: itensNota, desconto, totalItens, valorPago: valor, parte,
-    parteEditada: estadoPagamentosNota("lista").parteEditada,
+    parteEditada: estadoPagamentosNota("lista").parteEditada, pessoas: pessoasDivisaoNota("lista"),
     pagamentos: pagamentosSalvos, descricaoLancamento: descricao,
     dataLancamento: data, categoriaLancamento: categoria,
     lancamentoIds: lancs.map(l => l.id), lancadaEm: Date.now() };
   if (chave) listaComprasDados().notasAvulsas.unshift({ chave, valor: parte, valorPago: valor,
-    parte, totalItens, desconto, pagamentos: pagamentosSalvos,
+    parte, pessoas: pessoasDivisaoNota("lista"), totalItens, desconto, pagamentos: pagamentosSalvos,
     parcelas: lancs[0].parcelas || 1, valorParcela: lancs[0].valorParcela || 0,
     faturaInicio: lancs[0].faturaInicio || "", data, descricao, itens: itensNota,
     origemListaId: atual.id, lancamentoId: lancs[0].id,
@@ -4017,7 +4047,7 @@ function lancarNotaAvulsa() {
     valorPagoNota: valor, parte, pagamentoIndice: i + 1, qtdPagamentos: pags.length }));
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
   lancs.forEach(l => dados().lancamentos.push(l));
-  listaComprasDados().notasAvulsas.unshift({ chave, valor: parte, valorPago: valor, parte,
+  listaComprasDados().notasAvulsas.unshift({ chave, valor: parte, valorPago: valor, parte, pessoas: pessoasDivisaoNota("avulsa"),
     totalItens, desconto,
     pagamentos: pags.map((p, i) => ({ forma: p.forma, valor: p.valor, contaId: p.contaId || "",
       bolso: p.forma === "beneficio" ? p.bolso : "", cartaoId: p.cartaoId || "",
@@ -4197,7 +4227,7 @@ if ($("nota-chave")) $("nota-chave").oninput = () => {
   const chave = extrairChaveNFCe($("nota-chave").value);
   const estado = estadoPagamentosNota("lista");
   if (chave && chave !== estado.ultimaChave) {
-    estado.ultimaChave = chave; estado.parteEditada = false;
+    estado.ultimaChave = chave; estado.parteEditada = false; resetarDivisaoNota("lista");
     sincronizarParteNota("lista"); renderPagamentosNota("lista");
   }
 };
@@ -4236,7 +4266,7 @@ if ($("nota-limpar")) $("nota-limpar").onclick = () => {
   }
   if (!lancada) {
     const estado = estadoPagamentosNota("lista");
-    estado.pagamentos = null; estado.parteEditada = false; estado.ultimaChave = "";
+    estado.pagamentos = null; estado.parteEditada = false; estado.ultimaChave = ""; resetarDivisaoNota("lista");
     if ($("nota-parte")) $("nota-parte").value = "";
     statusLancamentoLista("");
   }
@@ -4301,13 +4331,15 @@ if ($("notaav-itens")) $("notaav-itens").onpaste = () => setTimeout(() =>
 if ($("notaav-chave")) $("notaav-chave").oninput = () => {
   const chave = normalizarCampoChaveNota($("notaav-chave"));
   const estado = estadoPagamentosNota("avulsa");
-  if (chave && chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; }
+  if (chave && chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; resetarDivisaoNota("avulsa"); sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa(); }
   if (chave) statusNotaAvulsa("Chave reconhecida.");
 };
 if ($("notaav-parte")) $("notaav-parte").oninput = () => {
   estadoPagamentosNota("avulsa").parteEditada = !!$("notaav-parte").value.trim();
   sincronizarParteNotaAvulsa(); renderPagamentosNotaAvulsa();
 };
+if ($("notaav-dividir")) $("notaav-dividir").oninput = () => definirDivisaoNota("avulsa", $("notaav-dividir").value);
+if ($("nota-dividir")) $("nota-dividir").oninput = () => definirDivisaoNota("lista", $("nota-dividir").value);
 if ($("notaav-pagamento-adicionar")) $("notaav-pagamento-adicionar").onclick = () => adicionarPagamentoNotaAvulsa();
 if ($("notaav-itens")) $("notaav-itens").onchange = () => preencherTotalNotaAvulsa();
 if ($("notaav-desconto")) $("notaav-desconto").oninput = () => atualizarValorPagoNotaAvulsa("desconto");
@@ -4342,7 +4374,7 @@ if ($("nota-lancar")) $("nota-lancar").onclick = lancarCompraLista;
 if ($("notaav-lancar")) $("notaav-lancar").onclick = lancarNotaAvulsa;
 if ($("notaav-limpar")) $("notaav-limpar").onclick = () => {
   ["notaav-chave", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-total-itens", "notaav-desconto", "notaav-parte"].forEach(id => { if ($(id)) $(id).value = ""; });
-  estadoPagamentosNota("avulsa").ultimaChave = ""; definirPagamentosNotaAvulsa(null, false); renderPagamentosNotaAvulsa(); atualizarResumoPagamentosNotaAvulsa();
+  estadoPagamentosNota("avulsa").ultimaChave = ""; resetarDivisaoNota("avulsa"); definirPagamentosNotaAvulsa(null, false); renderPagamentosNotaAvulsa(); atualizarResumoPagamentosNotaAvulsa();
   urlsNotaQR["notaav-chave"] = "";
   mostrarPreviaItensNota("notaav-previa", []);
   statusNotaAvulsa("");
@@ -4557,14 +4589,14 @@ function aplicarLeituraNotaQR(texto, destino) {
   // Campo mostra so a chave de 44 digitos; a URL do QR fica guardada
   // internamente (urlsNotaQR) p/ abrir a nota oficial e buscar na SEFAZ.
   if (destino === "avulsa") {
-    if ($("notaav-chave")) { const estado = estadoPagamentosNota("avulsa"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; } $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
+    if ($("notaav-chave")) { const estado = estadoPagamentosNota("avulsa"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; resetarDivisaoNota("avulsa"); } $("notaav-chave").value = chave; guardarUrlNotaQR("notaav-chave", bruto); }
     sincronizarItensSefaz({ campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
       status: $("notaav-status"), previaId: "notaav-previa",
       campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),
       campoValorPago: $("notaav-valor"),
       aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
   } else {
-    if ($("nota-chave")) { const estado = estadoPagamentosNota("lista"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; } $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
+    if ($("nota-chave")) { const estado = estadoPagamentosNota("lista"); if (chave !== estado.ultimaChave) { estado.ultimaChave = chave; estado.parteEditada = false; resetarDivisaoNota("lista"); } $("nota-chave").value = chave; guardarUrlNotaQR("nota-chave", bruto); }
     atualizarStatusChave();
     sincronizarItensSefaz({ campoChave: $("nota-chave"), campoItens: $("nota-itens"),
       status: $("nota-chave-status"), previaId: "nota-previa",

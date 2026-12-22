@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=112">
+<link rel="stylesheet" href="style.css?v=113">
 </head>
 <body>
 <header class="topo">
@@ -269,6 +269,7 @@
             <label class="campo-lista"><span>Descrição / loja</span><input id="nota-descricao" placeholder="Ex.: Mercado"></label>
             <label class="campo-lista"><span>Data da compra</span><input id="nota-data" type="date"></label>
             <label class="campo-lista"><span>Categoria nas Finanças</span><select id="nota-categoria"></select></label>
+            <label class="campo-lista"><span>Dividir em (pessoas)</span><input id="nota-dividir" type="number" min="1" max="100" step="1" inputmode="numeric" value="1"></label>
             <label class="campo-lista"><span>Valor da sua parte (R$)</span><input id="nota-parte" type="text" inputmode="decimal" placeholder="Igual ao valor pago"></label>
           </div>
           <div class="linha-titulo"><h3>Como você pagou a sua parte</h3></div>
@@ -295,6 +296,7 @@
           <label class="campo-lista"><span>Total dos itens (R$)</span><input id="notaav-total-itens" type="text" inputmode="decimal" placeholder="0,00"></label>
           <label class="campo-lista"><span>Desconto (R$)</span><input id="notaav-desconto" type="text" inputmode="decimal" placeholder="0,00"></label>
           <label class="campo-lista"><span>Valor pago da nota (R$)</span><input id="notaav-valor" type="text" inputmode="decimal" placeholder="0,00"></label>
+          <label class="campo-lista"><span>Dividir em (pessoas)</span><input id="notaav-dividir" type="number" min="1" max="100" step="1" inputmode="numeric" value="1"></label>
           <label class="campo-lista"><span>Valor da sua parte (R$)</span><input id="notaav-parte" type="text" inputmode="decimal" placeholder="Igual ao valor pago"></label>
           <label class="campo-lista"><span>Data da compra</span><input id="notaav-data" type="date"></label>
           <label class="campo-lista"><span>Categoria nas Finanças</span><select id="notaav-categoria"></select></label>
@@ -317,7 +319,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 112 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 113 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
@@ -670,7 +672,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=112"></script>
-<script type="module" src="firebase.js?v=112"></script>
+<script src="app.js?v=113"></script>
+<script type="module" src="firebase.js?v=113"></script>
 </body>
 </html>
