@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=108">
+<link rel="stylesheet" href="style.css?v=110">
 </head>
 <body>
 <header class="topo">
@@ -264,10 +264,10 @@
 
       <div class="card">
         <h2>Conferir com a nota (NFC-e)</h2>
-        <p class="vazio">Leia o QR Code da nota e toque em “Buscar itens na SEFAZ”: o QR só guarda o link da nota (os itens ficam na SEFAZ), então o site busca os itens lá. Como a SEFAZ bloqueia a leitura direta de outro site, a busca automática passa por um serviço intermediário — o site pede sua autorização antes, porque ele verá o link da nota. Sem autorizar, abra a nota oficial, selecione tudo, copie e toque em “Colar itens copiados” — o site reconhece só os itens (produto, quantidade, valor e código), ignorando o resto da página.</p>
+        <p class="vazio">Leia o QR Code da nota e toque em “Buscar itens na SEFAZ”: o QR só guarda o link da nota (os itens ficam na SEFAZ), então o site busca os itens lá. Como a SEFAZ bloqueia a leitura direta de outro site, a busca automática passa por um serviço intermediário — o site pede sua autorização antes, porque ele verá o link da nota. Sem autorizar, abra a nota oficial, selecione tudo, copie e toque em “Colar itens copiados” — o site reconhece só os itens (produto, quantidade, valor e código), ignorando o resto da página. Também dá para tocar em “Anexar foto/print/PDF”: foto ou print com QR Code preenche a chave, e o texto da imagem/PDF (ex.: print do app Nota Paraná, incluindo a chave em “Informações gerais da Nota”) é lido e passa pelo mesmo reconhecimento de itens, desconto e valor pago — confira a prévia, porque a leitura de imagem (OCR) pode errar algum dígito.</p>
         <div class="grade-nota-chave">
           <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="nota-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
-          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="nota-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="nota-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="nota-colar" type="button">📋 Colar itens copiados</button></span></div>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="nota-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="nota-anexar" type="button">📎 Anexar foto/print/PDF</button><input id="nota-anexo-arquivo" type="file" accept="image/*,.pdf,.txt,.csv" hidden><button class="btn sec" id="nota-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="nota-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="nota-colar" type="button">📋 Colar itens copiados</button></span></div>
         </div>
         <p class="vazio" id="nota-chave-status"></p>
         <label class="campo-lista campo-cheio"><span>Itens da nota</span><textarea id="nota-itens" rows="7" placeholder="Arroz 5kg; 1; 24,99; 7891234567890&#10;Leite 1L; 6; 4,79"></textarea></label>
@@ -283,10 +283,10 @@
       <div id="lista-aba-nota" hidden>
       <div class="card">
         <div class="linha-titulo"><h2>🧾 Lançar nota avulsa</h2></div>
-        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, informe o valor da sua parte (se a nota foi dividida) e como você pagou — pode ser mais de uma forma: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”.</p>
+        <p class="vazio">Comprou algo na rua sem lista? Leia o QR Code da NFC-e (ou cole a chave), confira os itens, o desconto e o valor pago, informe o valor da sua parte (se a nota foi dividida) e como você pagou — pode ser mais de uma forma: o lançamento entra nas Finanças e a mesma nota não entra duas vezes. Para trazer os itens, toque em “Abrir nota oficial e copiar”, selecione tudo e copie lá, volte e toque em “Colar itens copiados”. Ou toque em “Anexar foto/print/PDF” se você já tem a foto, o print (ex.: app Nota Paraná, com a chave em “Informações gerais da Nota” no rodapé da tela) ou o PDF da nota: o site tenta ler o QR Code e o texto do anexo e preencher chave, itens, desconto e valor pago.</p>
         <div class="grade-nota-chave">
           <label class="campo-lista"><span>Chave / QR Code da NFC-e</span><input id="notaav-chave" placeholder="Chave de 44 dígitos (cole o link do QR que ela é extraída)"></label>
-          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="notaav-colar" type="button">📋 Colar itens copiados</button></span></div>
+          <div class="campo-lista campo-botoes"><span aria-hidden="true">&nbsp;</span><span class="acoes-lista"><button class="btn sec" id="notaav-qr" type="button">📷 Ler QR Code da nota</button><button class="btn sec" id="notaav-anexar" type="button">📎 Anexar foto/print/PDF</button><input id="notaav-anexo-arquivo" type="file" accept="image/*,.pdf,.txt,.csv" hidden><button class="btn sec" id="notaav-sefaz" type="button">Buscar itens na SEFAZ</button><button class="btn sec" id="notaav-abrir-oficial" type="button">🌐 Abrir nota oficial e copiar</button><button class="btn sec" id="notaav-colar" type="button">📋 Colar itens copiados</button></span></div>
         </div>
         <p class="vazio codigo-status" id="notaav-status" aria-live="polite"></p>
         <label class="campo-lista campo-cheio"><span>Itens da nota (preenchem sozinhos na busca automática; senão cole da nota oficial)</span><textarea id="notaav-itens" rows="6" placeholder="Arroz 5kg; 1; 24,99; 7891234567890"></textarea></label>
@@ -319,7 +319,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 108 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 110 · 21/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <p class="vazio">Salário ou outro valor que ainda vai cair: fica só no planejamento, sem entrar no saldo, até você confirmar o recebimento.</p>
@@ -682,7 +682,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=108"></script>
-<script type="module" src="firebase.js?v=108"></script>
+<script src="app.js?v=110"></script>
+<script type="module" src="firebase.js?v=110"></script>
 </body>
 </html>

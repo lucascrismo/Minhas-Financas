@@ -2028,8 +2028,8 @@ function aplicarPermissoes() {
   });
   // Lista de compras em "Só ver": navegação e comparação continuam, edição não.
   const controlesLista = ["lista-avulsa", "lista-criar", "lista-excluir", "lista-nova-nome", "lista-mercado", "item-nome", "item-qtd",
-     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar",
-     "notaav-chave", "notaav-qr", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
+     "item-preco", "item-codigo", "item-camera", "item-salvar", "planejamento-nome", "planejamento-qtd", "planejamento-adicionar", "nota-chave", "nota-qr", "nota-anexar", "nota-anexo-arquivo", "nota-sefaz", "nota-abrir-oficial", "nota-colar", "nota-itens", "nota-desconto", "nota-valor-pago", "nota-limpar",
+     "notaav-chave", "notaav-qr", "notaav-anexar", "notaav-anexo-arquivo", "notaav-sefaz", "notaav-abrir-oficial", "notaav-colar", "notaav-itens", "notaav-descricao", "notaav-valor", "notaav-data",
      "notaav-total-itens", "notaav-desconto", "notaav-parte", "notaav-categoria", "notaav-pagamento-adicionar", "notaav-lancar", "notaav-limpar"];
   controlesLista.forEach(id => { const el = $(id); if (el) el.disabled = !podeEditarSecao("lista"); });
   if (!podeEditarSecao("lista")) {
@@ -2233,7 +2233,7 @@ function normalizarCampoChaveNota(campo) {
 // gerava itens errados (codigo virando nome etc.), sem nunca tentar o outro.
 function parseItensNota(texto) {
   const bruto = String(texto || "");
-  const pareceSefaz = /qtde|qtd\.?\s*:|vl\.?\s*unit|valor\s+unit|c[óo]digo\s*:|danfe|documento\s+auxiliar|chave\s+de\s+acesso|qtd\.?\s*total\s+de\s+itens/i.test(bruto)
+  const pareceSefaz = /qtde|qtd\.?\s*:|(?:vl|vi|v1)\.?\s*unit|valor\s+unit|c[óoe]d[i1l]go\s*:|danfe|documento\s+auxiliar|chave\s+de\s+acesso|qtd\.?\s*total\s+de\s+itens/i.test(bruto)
     || /\t/.test(bruto);
   if (pareceSefaz) {
     const sefaz = parseTextoNotaSefaz(bruto);
@@ -2251,7 +2251,7 @@ function nomeItemNotaValido(nome) {
   if (n.length < 2 || !/[a-zA-ZÀ-ÿ]{2,}/.test(n)) return false;
   if (/^(un|und|kg|g|lt|l|ml|pc|pct|cx|fd|mt|m|dz|par|kit)$/i.test(n)) return false;
   if (/^(total|subtotal|desconto|descontos|acrescimo|acréscimo|valor|forma|pagamento|troco|tributo|tributos|quantidade|descricao|descrição|codigo|código|qtd|qtde|unidade|item|itens)$/i.test(n)) return false;
-  if (/qtd\.?\s*total\s+de\s+itens|valor\s+(total|a\s+pagar)|forma\s+de\s+pagamento|chave\s+de\s+acesso|documento\s+auxiliar|nota\s+fiscal\s+de\s+consumidor/i.test(n)) return false;
+  if (/qtd\.?\s*total\s+de\s+itens|valor\s+(total|a\s+pagar)|forma\s+de\s+pagamento|chave\s+de\s+acesso|documento\s+auxiliar|nota\s+fiscal\s+de\s+consumidor|^(?:vl|vi|v1|valor)\.?\s*(?:total|unit)/i.test(n)) return false;
   return true;
 }
 function parseItensNotaColados(texto) {
@@ -2555,7 +2555,11 @@ function textoDaPaginaNota(html) {
 const UNIDADES_NOTA = "UN|UND|UNID|KG|G|LT|L|ML|PC|PCT|CX|FD|MT|M|DZ|PAR|KIT|SC|BD|FR|AMP|TB";
 const RE_UNIDADE_NOTA = new RegExp("^(?:" + UNIDADES_NOTA + ")\\.?$", "i");
 function numeroNota(texto) {
-  return parseValorBR(String(texto || "").trim().replace(/^R\$\s*/i, ""));
+  // OCR troca virgula por barra ("0/06", "0,/06") e enfia espaco no valor
+  // ("1 4,49", "14, 49"): normaliza antes de converter.
+  let t = String(texto || "").trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  if (t.includes("/")) t = t.replace(/[.,/]+/g, ",");
+  return parseValorBR(t);
 }
 function totalConfereNota(qtd, preco, total) {
   if (!(total > 0)) return true;
@@ -2563,24 +2567,34 @@ function totalConfereNota(qtd, preco, total) {
 }
 function limparNomeItemNota(nome) {
   return String(nome || "")
-    .replace(/\(\s*c[óo]digo\s*:?\s*\d{1,14}\s*\)/gi, " ")
-    .replace(/\bc[óo]digo\s*:?\s*\d{1,14}\b/gi, " ")
+    .replace(/\(\s*c[óoe]d[i1l]go\s*:?\s*\d{1,14}\s*\)/gi, " ")
+    .replace(/\bc[óoe]d[i1l]go\s*:?\s*\d{1,14}\b/gi, " ")
+    // v110: print do Nota Parana poe o cabecalho da coluna do total na
+    // mesma linha do produto ("REFRI... VI. Total" no OCR) ou sozinho na
+    // linha seguinte; nao e parte do nome.
+    .replace(/\b(?:vl|vi|v1|valor)\.?\s*(?:total|unit(?:[áa]rio)?)\.?\b/gi, " ")
     .replace(/\s+/g, " ").replace(/^[-–—:;|]+|[-–—:;|]+$/g, "").trim();
 }
 function ehLinhaCabecalhoNota(linha) {
-  return /cnpj|danfe|documento\s+auxiliar|nota\s+fiscal|consumidor|descri[cç][aã]o|quantidade|forma\s+de\s+pagamento|chave\s+de\s+acesso|protocolo|emiss[aã]o|s[ée]rie|tributo|desconto|acr[ée]scimo|troco|valor\s+(total|a\s+pagar|pago)|qtd\.?\s*total|total\s+de\s+itens|inscri[cç][aã]o|telefone|cep\b|endere[cç]o|consulte|qr\s*code|via\s+consumidor|nfc-?e\s*n/i.test(linha);
+  return /cnpj|danfe|documento\s+auxiliar|nota\s+fiscal|consumidor|descri[cç][aã]o|quantidade|forma\s+de\s+pagamento|chave\s+de\s+acesso|protocolo|emiss[aã]o|s[ée]rie|tributo|desconto|acr[ée]scimo|troco|valor\s+(total|a\s+pagar|pago)|qtd\.?\s*total|total\s+de\s+itens|inscri[cç][aã]o|telefone|cep\b|endere[cç]o|consulte|qr\s*code|via\s+consumidor|nfc-?e\s*n|^(?:vl|vi|v1|valor)\.?\s*(?:total|unit)/i.test(linha);
 }
 // 1) Blocos com rotulos: acha "Qtde.: qtd UN: un Vl. Unit.: preco" no texto
 // inteiro (rotulo e valor podem estar em linhas diferentes) e volta nas
 // linhas anteriores para pegar nome e codigo do item.
 function parseNotaRotulos(limpo) {
   const itens = [];
-  const num = "\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+\\.\\d+|\\d+";
+  // v110 (OCR real do print Nota Parana, 21/12/2026): "VI. Unit" (I maiusculo
+  // no lugar do l), "Qtde:1 — UNtun VI. Unit:2,99", "Qtde.:0/06 UN:kg
+  // VI. Unit.:39,9" e quantidade com 3 casas ("0,114"). Por isso o numero
+  // aceita barra como decimal e espaco depois da virgula, o rotulo aceita
+  // vl/vi/v1 e entre a quantidade e o Vl. Unit cabem ate 4 tokens curtos
+  // sem digito (unidade grudada/lixo de OCR).
+  const num = "\\d{1,3}(?:\\.\\d{3})*,\\s?\\d+|\\d+(?:[.,/]+\\d+)|\\d+";
   const re = new RegExp(
     "(?:qtde|qtd|quantidade)\\.?\\s*:?\\s*(" + num + ")" +
-    "\\s*(?:un|unidade)?\\.?\\s*:?\\s*(?:" + UNIDADES_NOTA + ")?\\.?\\s*" +
-    "(?:vl\\.?|valor|vlr\\.?|v\\.)\\s*unit(?:[áa]rio)?\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + ")" +
-    "(?:\\s*(?:vl\\.?|valor|vlr\\.?)\\s*total\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + "))?",
+    "(?:\\s*(?:un|unidade)?\\.?\\s*:?\\s*(?:" + UNIDADES_NOTA + ")?\\.?\\s*|(?:\\s*[^\\d\\s]{1,8}){1,4}\\s*)" +
+    "(?:vl\\.?|vi\\.?|v1\\.?|valor|vlr\\.?|v\\.)\\s*un[i1l]t(?:[áa]rio)?\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + ")" +
+    "(?:\\s*(?:vl\\.?|vi\\.?|v1\\.?|valor|vlr\\.?)\\s*total\\.?\\s*:?\\s*(?:R\\$\\s*)?(" + num + "))?",
     "gi");
   let m, fimAnterior = 0;
   while ((m = re.exec(limpo)) !== null) {
@@ -2589,7 +2603,7 @@ function parseNotaRotulos(limpo) {
     fimAnterior = re.lastIndex;
     if (!(qtd > 0) || !(preco >= 0)) continue;
     let codigo = "";
-    const mCod = trecho.match(/(?:c[óo]digo|cod\.?|ean|gtin)\s*:?\s*(\d{1,14})/i)
+    const mCod = trecho.match(/(?:c[óoe]d[i1l]go|cod\.?|ean|gtin)\s*:?\s*(\d{1,14})/i)
       || trecho.match(/\((\d{4,14})\)/);
     if (mCod) codigo = soDigitos(mCod[1]);
     const linhas = trecho.split(/\r?\n|\t/).map(l => l.trim()).filter(Boolean);
@@ -2725,7 +2739,8 @@ function resumoNotaDeItens(itens, desconto, acrescimo) {
 function parseResumoNota(texto, itens) {
   const limpo = (/<[a-z][\s\S]*>/i.test(String(texto || "")) ? textoDaPaginaNota(texto) : String(texto || ""))
     .replace(/\u00a0/g, " ").replace(/\u2212/g, "-");
-  const num = "\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+\\.\\d+|\\d+";
+  // OCR enfia espaco no valor ("Valor a pagar R$: 1 4,49", "14, 49").
+  const num = "\\d{1,3}(?:\\.\\d{3})*,\\s?\\d+|\\d(?:\\s\\d)+,\\s?\\d+|\\d+\\.\\d+|\\d+";
   // Separadores entre rotulo e valor na copia real: espacos/tabs/quebras,
   // ":", ";", "|" (celulas), "R$" em qualquer posicao ("Descontos R$: 6,08",
   // "Descontos: R$ 6,08", "Descontos R$ ; 6,08"), "(-)" e percentual
@@ -2768,7 +2783,34 @@ function parseResumoNota(texto, itens) {
   const trocoInf = primeiro("troco") || 0;
   // Forma de pagamento com valor menor que o total tambem revela o pago:
   // soma as formas (Pix + cartao etc.) e tira o troco (dinheiro a maior).
-  const pagamentosInf = soma("dinheiro|cart[aã]o\\s+de\\s+cr[eé]dito|cart[aã]o\\s+de\\s+d[eé]bito|cart[aã]o\\s+cr[eé]dito|cart[aã]o\\s+d[eé]bito|pagamento\\s+instant[aâ]neo|\\bpix\\b|vale[- ]?(?:alimenta[cç][aã]o|refei[cç][aã]o|presente|combust[ií]vel)|cr[eé]dito\\s+loja|boleto|transfer[eê]ncia|dep[oó]sito|cheque");
+  // v110: no Nota Parana a linha e "Cartao de Debito 2 14,49" — o "2" e
+  // codigo/terminal, NAO o valor; pegar o primeiro numero depois do rotulo
+  // inventava desconto de R$ 12,49. Vale o valor com centavos da linha
+  // (o ultimo, se houver codigo antes), ou o da linha seguinte se ela for
+  // so o valor. Inteiro solto sem centavos nao conta como pagamento.
+  const pagamentosInf = (() => {
+    const reForma = /(dinheiro|cart[aã]o\s+de\s+cr[eé]dito|cart[aã]o\s+de\s+d[eé]bito|cart[aã]o\s+cr[eé]dito|cart[aã]o\s+d[eé]bito|pagamento\s+instant[aâ]neo|\bpix\b|vale[- ]?(?:alimenta[cç][aã]o|refei[cç][aã]o|presente|combust[ií]vel)|cr[eé]dito\s+loja|boleto|transfer[eê]ncia|dep[oó]sito|cheque)/gi;
+    const reValor = new RegExp("-?(?:" + num + ")", "g");
+    const linhas = limpo.split(/\r?\n/);
+    let totalPagamentos = 0;
+    linhas.forEach((linha, idx) => {
+      let m;
+      reForma.lastIndex = 0;
+      while ((m = reForma.exec(linha)) !== null) {
+        // trecho ate a proxima forma na mesma linha (pagamento dividido)
+        const resto = linha.slice(reForma.lastIndex);
+        const prox = resto.search(/(dinheiro|cart[aã]o|\bpix\b|vale[- ]|boleto|troco)/i);
+        const trecho = prox >= 0 ? resto.slice(0, prox) : resto;
+        const valores = (trecho.match(reValor) || [])
+          .filter(v => /[.,]\s?\d/.test(v)).map(v => Math.abs(numeroNota(v)));
+        if (valores.length) { totalPagamentos += valores[valores.length - 1]; continue; }
+        const seguinte = (linhas[idx + 1] || "").trim();
+        if (/^(?:R\$\s*)?-?\d{1,3}(?:\.\d{3})*,\s?\d+$/.test(seguinte))
+          totalPagamentos += Math.abs(numeroNota(seguinte));
+      }
+    });
+    return totalPagamentos;
+  })();
   const pagoPagamentos = pagamentosInf > 0 ? arred2(Math.max(0, pagamentosInf - trocoInf)) : null;
   // Rotulos agrupados e valores agrupados depois (copia de divs flutuantes):
   // "Valor total R$ / Descontos R$ / Valor a pagar R$ / 56,08 / 6,08 / 50,00".
@@ -2837,8 +2879,11 @@ function parseResumoNota(texto, itens) {
   resumo.desconto = arred2(Math.min(desconto, totalItens + acrescimo));
   resumo.valorPago = pagarInf != null && pagarInf >= 0 ? arred2(pagarInf)
     : arred2(Math.max(0, totalItens - resumo.desconto + acrescimo));
+  // Valor pago informado tambem informa o desconto (inclusive zero):
+  // anexar/colar nota nova sem desconto nao pode herdar o desconto que
+  // ficou digitado no campo de uma nota anterior.
   resumo.descontoInformado = descontoTotalInf != null || descontoItensInf > 0
-    || descontoAgrupado != null || resumo.desconto > 0.004;
+    || descontoAgrupado != null || resumo.desconto > 0.004 || pagarInf != null;
   resumo.valorPagoInformado = pagarInf != null;
   return resumo;
 }
@@ -3044,6 +3089,347 @@ function aoVoltarParaColarNota() {
 }
 if (typeof window !== "undefined" && window.addEventListener)
   window.addEventListener("focus", aoVoltarParaColarNota);
+
+// ---- Anexo de nota (v109): foto/print/PDF da nota ----
+// Alem da camera, da para anexar o arquivo que ja existe: foto da nota,
+// print do app Nota Parana (sem QR na tela dos itens, mas com itens,
+// numero e a chave de acesso em "Informacoes gerais da Nota", no rodape
+// da tela) ou PDF.
+// O que o site faz com o anexo, de verdade:
+// - imagem: tenta decodificar o QR Code (BarcodeDetector) e ler o texto
+//   com OCR no navegador (Tesseract.js via CDN, baixado so no 1o uso);
+// - PDF: le o texto embutido (PDF.js via CDN); PDF escaneado (sem texto)
+//   vira imagem das primeiras paginas e passa pelo mesmo QR + OCR;
+// - texto (.txt/.csv): le direto.
+// O texto extraido passa pelo mesmo parser de itens/desconto da nota
+// colada. OCR pode errar digito/letra: o status diz o que foi e o que
+// nao foi reconhecido, e a previa continua para conferir antes de lancar.
+function tipoAnexoNota(arquivo) {
+  if (!arquivo) return "";
+  const tipo = String(arquivo.type || "").toLowerCase();
+  const nome = String(arquivo.name || "").toLowerCase();
+  if (tipo.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?)$/.test(nome)) return "imagem";
+  if (tipo === "application/pdf" || /\.pdf$/.test(nome)) return "pdf";
+  if (tipo.startsWith("text/") || /\.(txt|csv)$/.test(nome)) return "texto";
+  return "";
+}
+// Chave dentro de texto lido (OCR/print): procura a sequencia de 44 digitos,
+// agrupada ou nao, preferindo a que vem rotulada como chave. Nao concatena
+// todos os digitos do texto (CNPJ, valores etc. virariam chave errada).
+function extrairChaveDeTextoNota(texto) {
+  const t = String(texto || "");
+  // v110: no print completo do Nota Parana a chave fica no rodape, em
+  // "Informacoes gerais da Nota", depois de emissao/numero/serie/data:
+  // "Chave de acesso" seguida dos 44 digitos, agrupados de 4 em 4 e
+  // podendo quebrar de linha. OCR confunde 0/O, 1/I/l, 5/S, 8/B, 2/Z, 6/G
+  // dentro da chave rotulada; fora do rotulo, so digito mesmo.
+  const rotulada = t.match(/chave(?:\s+de\s+acesso)?[^0-9OoIl|SsBZzGg]{0,40}((?:[0-9OoIl|SsBZzGg][\s.\-]?){44})/i);
+  if (rotulada) {
+    const digitos = rotulada[1].replace(/[Oo]/g, "0").replace(/[Il|]/g, "1")
+      .replace(/[Ss]/g, "5").replace(/B/g, "8").replace(/[Zz]/g, "2")
+      .replace(/[Gg]/g, "6").replace(/\D/g, "");
+    if (digitos.length === 44) return digitos;
+  }
+  const continua = t.match(/(?<!\d)\d{44}(?!\d)/);
+  if (continua) return continua[0];
+  for (const m of t.matchAll(/(?<!\d)(?:\d{4}[\s.\-]){10}\d{4}(?!\d)/g)) {
+    const digitos = soDigitos(m[0]);
+    if (digitos.length === 44) return digitos;
+  }
+  for (const m of t.matchAll(/(?<!\d)(?:\d[\s.\-]?){44}(?!\d)/g)) {
+    const digitos = soDigitos(m[0]);
+    if (digitos.length === 44) return digitos;
+  }
+  return "";
+}
+// Numero da nota (ex.: "Numero: 123456 Serie: 1" nas informacoes gerais
+// do Nota Parana): so para informar e pre-preencher a descricao. Lancar a
+// nota avulsa exige a chave de 44 digitos (que o print completo traz no
+// rodape), pois e ela que impede lancar a mesma nota duas vezes.
+function extrairNumeroNota(texto) {
+  const t = String(texto || "");
+  const num = "(\\d{1,3}(?:\\.\\d{3})+|\\d{1,9})";
+  const m = t.match(new RegExp("(?:nfc-?e|nf-?e|nota\\s+fiscal(?:\\s+de\\s+consumidor)?|documento\\s+fiscal|nota)\\s*(?:n[ºo°.]?|numero|número)?\\s*[:#]?\\s*" + num + "(?!\\d)", "i"))
+    || t.match(new RegExp("(?:numero|número)\\s*(?:da\\s+nota)?\\s*[:#]?\\s*" + num + "(?!\\d)", "i"));
+  return m ? m[1].replace(/\./g, "").replace(/^0+(?=\d)/, "") : "";
+}
+// Aplica o texto extraido do anexo nos campos, igual a colar a nota:
+// chave (do QR ou do texto), itens otimizados, desconto/valor pago e previa.
+// Sem itens reconhecidos, nao apaga o que ja estava no campo.
+function aplicarTextoNotaExtraido(ctx, texto, opcoes) {
+  const qrBruto = String((opcoes && opcoes.qrBruto) || "");
+  const itens = parseItensNota(texto);
+  const resumo = itens.length
+    ? resumoEfetivoNota(parseResumoNota(texto, itens), itens, ctx.campoDesconto) : null;
+  const chave = extrairChaveNFCe(qrBruto) || extrairChaveDeTextoNota(texto);
+  const numero = extrairNumeroNota(texto);
+  if (chave && ctx.campoChave) {
+    if (ctx.destino === "avulsa" && chave !== ultimaChaveNotaAvulsa) {
+      ultimaChaveNotaAvulsa = chave; parteNotaAvulsaEditada = false;
+    }
+    ctx.campoChave.value = chave;
+    guardarUrlNotaQR(ctx.campoChave.id, qrBruto);
+    if (ctx.destino !== "avulsa" && typeof atualizarStatusChave === "function") atualizarStatusChave();
+  }
+  if (itens.length) {
+    if (ctx.campoItens) ctx.campoItens.value = itensParaTextoNota(itens);
+    preencherCamposResumoNota(ctx, resumo);
+    mostrarPreviaItensNota(ctx.previaId, itens, resumo);
+    if (ctx.aoPreencher) ctx.aoPreencher(itens, resumo);
+  }
+  if (numero && ctx.campoDescricao && !String(ctx.campoDescricao.value || "").trim())
+    ctx.campoDescricao.value = "Nota nº " + numero;
+  return { itens, resumo, chave, numero };
+}
+function carregarScriptExterno(src) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === "undefined" || !document.createElement)
+      return reject(new Error("sem documento para carregar o leitor"));
+    const s = document.createElement("script");
+    s.src = src; s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("não consegui baixar o leitor (" + src + ")"));
+    (document.head || document.body).appendChild(s);
+  });
+}
+// Recorte das bordas escuras uniformes (v110): o print real do Nota
+// Parana (21/12/2026) veio com metade da imagem preta embaixo e o OCR na
+// imagem inteira quase nao leu nada; recortando a faixa preta, leu os
+// itens. So apara linha/coluna da borda com >=98% de pixel quase preto.
+function calcularRecorteOcr(pixels, largura, altura) {
+  const cheio = { x: 0, y: 0, largura, altura };
+  if (!pixels || !(largura > 0) || !(altura > 0)) return cheio;
+  const escuro = (x, y) => {
+    const i = (y * largura + x) * 4;
+    return pixels[i] < 28 && pixels[i + 1] < 28 && pixels[i + 2] < 28;
+  };
+  const passoX = Math.max(1, Math.floor(largura / 200));
+  const passoY = Math.max(1, Math.floor(altura / 200));
+  const linhaEscura = y => {
+    let escuros = 0, total = 0;
+    for (let x = 0; x < largura; x += passoX) { total++; if (escuro(x, y)) escuros++; }
+    return total && escuros / total >= 0.98;
+  };
+  const colunaEscura = x => {
+    let escuros = 0, total = 0;
+    for (let y = 0; y < altura; y += passoY) { total++; if (escuro(x, y)) escuros++; }
+    return total && escuros / total >= 0.98;
+  };
+  let topo = 0, base = altura - 1, esquerda = 0, direita = largura - 1;
+  while (topo < base && linhaEscura(topo)) topo++;
+  while (base > topo && linhaEscura(base)) base--;
+  while (esquerda < direita && colunaEscura(esquerda)) esquerda++;
+  while (direita > esquerda && colunaEscura(direita)) direita--;
+  const margem = 6;
+  const x = Math.max(0, esquerda - margem), y = Math.max(0, topo - margem);
+  const recorte = { x, y,
+    largura: Math.min(largura, direita + margem + 1) - x,
+    altura: Math.min(altura, base + margem + 1) - y };
+  // Recorte absurdo (imagem quase toda preta): mantem a original.
+  if (recorte.largura < 50 || recorte.altura < 50
+      || recorte.largura * recorte.altura < largura * altura * 0.05) return cheio;
+  return recorte;
+}
+// Prepara a imagem p/ OCR: apara faixa preta, amplia print pequeno
+// (texto miudo) e converte p/ cinza com contraste. Qualquer falha volta
+// a fonte original, sem travar a leitura.
+async function prepararImagemParaOcr(fonte) {
+  if (typeof document === "undefined" || !document.createElement) return fonte;
+  let imagem = fonte, urlObjeto = "";
+  try {
+    if (fonte && typeof Blob !== "undefined" && fonte instanceof Blob) {
+      if (typeof createImageBitmap === "function") imagem = await createImageBitmap(fonte);
+      else {
+        urlObjeto = URL.createObjectURL(fonte);
+        imagem = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = urlObjeto;
+        });
+      }
+    }
+    const largura = imagem && (imagem.width || imagem.naturalWidth);
+    const altura = imagem && (imagem.height || imagem.naturalHeight);
+    if (!(largura > 0) || !(altura > 0)) return fonte;
+    const original = document.createElement("canvas");
+    original.width = largura; original.height = altura;
+    const ctxOriginal = original.getContext("2d");
+    ctxOriginal.drawImage(imagem, 0, 0);
+    const dados = ctxOriginal.getImageData(0, 0, largura, altura);
+    const recorte = calcularRecorteOcr(dados.data, largura, altura);
+    let escala = 1;
+    if (recorte.largura < 1400) escala = Math.min(2, 1400 / recorte.largura);
+    else if (recorte.largura > 2400) escala = 2400 / recorte.largura;
+    const destino = document.createElement("canvas");
+    destino.width = Math.max(1, Math.round(recorte.largura * escala));
+    destino.height = Math.max(1, Math.round(recorte.altura * escala));
+    const ctx = destino.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, destino.width, destino.height);
+    ctx.drawImage(original, recorte.x, recorte.y, recorte.largura, recorte.altura,
+      0, 0, destino.width, destino.height);
+    const pixels = ctx.getImageData(0, 0, destino.width, destino.height);
+    const d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const cinza = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = Math.max(0, Math.min(255, (cinza - 150) * 1.25 + 150));
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return destino;
+  } catch (e) { return fonte; }
+  finally { if (urlObjeto && typeof URL !== "undefined") URL.revokeObjectURL(urlObjeto); }
+}
+// OCR no navegador (Tesseract.js, portugues). A biblioteca e o idioma sao
+// baixados do CDN so no primeiro uso; a imagem nao sai do aparelho.
+async function ocrDeImagem(fonte, aoProgresso) {
+  if (typeof window === "undefined") throw new Error("OCR só funciona no navegador");
+  if (!window.Tesseract)
+    await carregarScriptExterno("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+  if (!window.Tesseract || !window.Tesseract.recognize)
+    throw new Error("leitor de texto (OCR) indisponível neste navegador");
+  const preparada = await prepararImagemParaOcr(fonte).catch(() => fonte);
+  const r = await window.Tesseract.recognize(preparada, "por", {
+    logger: m => { if (aoProgresso && m && typeof m.progress === "number") aoProgresso(m.progress); }
+  });
+  return (r && r.data && r.data.text) || "";
+}
+// QR Code dentro de foto/print (ou de pagina de PDF virada imagem).
+async function detectarQRDeImagem(fonte) {
+  if (typeof window === "undefined" || !("BarcodeDetector" in window)) return "";
+  let imagem = fonte, urlObjeto = "";
+  try {
+    if (fonte && typeof Blob !== "undefined" && fonte instanceof Blob) {
+      if (typeof createImageBitmap === "function") imagem = await createImageBitmap(fonte);
+      else {
+        urlObjeto = URL.createObjectURL(fonte);
+        imagem = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = urlObjeto;
+        });
+      }
+    }
+    let detector;
+    try { detector = new window.BarcodeDetector({ formats: ["qr_code"] }); }
+    catch (e) { detector = new window.BarcodeDetector(); }
+    const codigos = await detector.detect(imagem);
+    const lidos = (codigos || []).map(c => c && c.rawValue).filter(Boolean);
+    return lidos.find(v => extrairChaveNFCe(v)) || lidos[0] || "";
+  } catch (e) { return ""; }
+  finally { if (urlObjeto && typeof URL !== "undefined") URL.revokeObjectURL(urlObjeto); }
+}
+// PDF: texto embutido primeiro (PDF.js). Sem texto (escaneado), renderiza
+// as primeiras paginas e passa pelo QR + OCR, igual a uma foto.
+async function textoDePdf(arquivo, opcoes) {
+  const aoProgresso = opcoes && opcoes.aoProgresso;
+  const detectarQR = (opcoes && opcoes.detectarQRImagem) || detectarQRDeImagem;
+  const ocr = (opcoes && opcoes.ocrImagem) || ocrDeImagem;
+  if (typeof window === "undefined") throw new Error("leitura de PDF só funciona no navegador");
+  if (!window.pdfjsLib)
+    await carregarScriptExterno("https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js");
+  if (!window.pdfjsLib) throw new Error("leitor de PDF indisponível neste navegador");
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const dados = await arquivo.arrayBuffer();
+  const doc = await window.pdfjsLib.getDocument({ data: dados }).promise;
+  const paginas = Math.min(doc.numPages || 0, 10);
+  const textos = [];
+  for (let p = 1; p <= paginas; p++) {
+    const pagina = await doc.getPage(p);
+    const conteudo = await pagina.getTextContent();
+    let linha = "", ultimoY = null;
+    for (const item of conteudo.items || []) {
+      const y = item.transform ? Math.round(item.transform[5]) : null;
+      if (ultimoY !== null && y !== null && Math.abs(y - ultimoY) > 2) { textos.push(linha); linha = ""; }
+      linha += (linha && !linha.endsWith(" ") ? " " : "") + (item.str || "");
+      if (y !== null) ultimoY = y;
+    }
+    if (linha.trim()) textos.push(linha);
+  }
+  const textoEmbutido = textos.join("\n").trim();
+  if (textoEmbutido.length >= 40)
+    return { texto: textoEmbutido, qrBruto: "", paginas: doc.numPages || paginas, usouOcr: false };
+  // PDF escaneado: primeiras paginas viram imagem p/ QR + OCR.
+  let qrBruto = "";
+  const textosOcr = [];
+  for (let p = 1; p <= Math.min(doc.numPages || 0, 3); p++) {
+    const pagina = await doc.getPage(p);
+    const base = pagina.getViewport({ scale: 1 });
+    const escala = Math.min(2.5, 2000 / Math.max(1, base.width));
+    const viewport = pagina.getViewport({ scale: escala });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+    await pagina.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    if (!qrBruto) qrBruto = await detectarQR(canvas);
+    textosOcr.push(await ocr(canvas, aoProgresso));
+  }
+  return { texto: textosOcr.join("\n"), qrBruto, paginas: doc.numPages || paginas, usouOcr: true };
+}
+// Processa o anexo nos dois lugares (conferencia da lista e nota avulsa).
+// deps injeta leitores nos testes; no uso real usa QR/OCR/PDF do navegador.
+async function processarAnexoNota(arquivo, ctx, deps) {
+  deps = deps || {};
+  const status = txt => { if (ctx.status) ctx.status.textContent = txt; };
+  if (!arquivo) return { ok: false, motivo: "sem-arquivo", itens: [] };
+  const tipo = tipoAnexoNota(arquivo);
+  const nome = String(arquivo.name || "arquivo");
+  if (!tipo) {
+    status("Não sei ler o anexo “" + nome + "”. Anexe foto/print (JPG, PNG, WebP…), PDF ou texto da nota.");
+    return { ok: false, motivo: "tipo-nao-suportado", itens: [] };
+  }
+  const rotuloTipo = tipo === "imagem" ? "foto/print" : tipo === "pdf" ? "PDF" : "texto";
+  status("Lendo o anexo (" + rotuloTipo + ")…");
+  let texto = "", qrBruto = "", erroOcr = "", usouOcr = false;
+  const progressoOcr = p => status("Lendo o texto da imagem (OCR)… " + Math.round(p * 100)
+    + "% — na primeira vez o leitor é baixado e pode demorar um pouco. A imagem não sai do aparelho.");
+  try {
+    if (tipo === "imagem") {
+      qrBruto = await (deps.detectarQRImagem || detectarQRDeImagem)(arquivo).catch(() => "");
+      try { texto = await (deps.ocrImagem || ocrDeImagem)(arquivo, progressoOcr); usouOcr = true; }
+      catch (e) { erroOcr = (e && e.message) || "OCR falhou"; }
+    } else if (tipo === "pdf") {
+      const r = await (deps.textoPdf || textoDePdf)(arquivo,
+        { aoProgresso: progressoOcr, detectarQRImagem: deps.detectarQRImagem, ocrImagem: deps.ocrImagem });
+      texto = (r && r.texto) || ""; qrBruto = (r && r.qrBruto) || ""; usouOcr = !!(r && r.usouOcr);
+    } else {
+      texto = deps.lerTextoArquivo ? await deps.lerTextoArquivo(arquivo) : await arquivo.text();
+    }
+  } catch (e) {
+    status("Não consegui ler o anexo “" + nome + "” (" + ((e && e.message) || e) + "). "
+      + "Tente outra foto/print/PDF, ou leia o QR Code pela câmera.");
+    return { ok: false, motivo: "falha-leitura", itens: [] };
+  }
+  let aplicado = aplicarTextoNotaExtraido(ctx, texto, { qrBruto });
+  let buscouSefaz = false;
+  // QR com link, mas sem itens no anexo: busca na SEFAZ igual a ler pela camera.
+  if (!aplicado.itens.length && /fazenda\.pr\.gov\.br/i.test(qrBruto) && aplicado.chave) {
+    buscouSefaz = true;
+    await (deps.sincronizarSefaz || sincronizarItensSefaz)(ctx);
+    const itensSefaz = parseItensNota(ctx.campoItens ? ctx.campoItens.value : "");
+    if (itensSefaz.length) aplicado = { ...aplicado, itens: itensSefaz };
+  }
+  const partes = ["Anexo lido (" + rotuloTipo + (usouOcr ? ", texto por OCR" : "") + ")."];
+  if (qrBruto && aplicado.chave) partes.push("QR Code reconhecido e chave preenchida.");
+  else if (aplicado.chave) partes.push("Chave de 44 dígitos reconhecida no anexo.");
+  else if (aplicado.numero) partes.push("Número da nota reconhecido: " + aplicado.numero
+    + ", mas a chave de 44 dígitos não apareceu no anexo.");
+  else partes.push("Chave da nota não reconhecida no anexo.");
+  if (aplicado.itens.length)
+    partes.push(aplicado.itens.length + " item(ns) reconhecido(s). "
+      + (aplicado.resumo ? textoResumoNota(aplicado.resumo) : "")
+      + " Confira produto, quantidade e preço na prévia abaixo — OCR pode errar algum dígito.");
+  else
+    partes.push("Itens não reconhecidos" + (erroOcr ? " (o OCR falhou: " + erroOcr + ")" : "")
+      + ". Tente uma foto/print mais nítido e reto, ou abra a nota oficial, copie e toque em “Colar itens copiados”.");
+  if (!aplicado.chave && aplicado.itens.length)
+    partes.push("Sem a chave, confira/preencha o campo da chave antes de lançar (é ela que evita lançar a mesma nota duas vezes).");
+  status(partes.join(" "));
+  return { ok: !!(aplicado.itens.length || aplicado.chave), motivo: aplicado.itens.length ? "" : "sem-itens-anexo",
+    itens: aplicado.itens, resumo: aplicado.resumo, chave: aplicado.chave, numero: aplicado.numero,
+    qrBruto, buscouSefaz };
+}
 
 // ---- Nota avulsa (v99): lancar a nota direto nas Financas ----
 let abaListaAtual = "listas"; // listas | nota
@@ -3615,6 +4001,30 @@ if ($("notaav-colar")) $("notaav-colar").onclick = () => colarItensCopiados(
   { campoItens: $("notaav-itens"), status: $("notaav-status"), previaId: "notaav-previa",
     campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"), campoValorPago: $("notaav-valor"),
     aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) });
+// v109: anexar foto/print/PDF da nota nos dois lugares.
+function ctxNotaLista() {
+  return { destino: "lista", campoChave: $("nota-chave"), campoItens: $("nota-itens"),
+    status: $("nota-chave-status"), previaId: "nota-previa",
+    campoDesconto: $("nota-desconto"), campoValorPago: $("nota-valor-pago") };
+}
+function ctxNotaAvulsa() {
+  return { destino: "avulsa", campoChave: $("notaav-chave"), campoItens: $("notaav-itens"),
+    status: $("notaav-status"), previaId: "notaav-previa",
+    campoTotalItens: $("notaav-total-itens"), campoDesconto: $("notaav-desconto"),
+    campoValorPago: $("notaav-valor"), campoDescricao: $("notaav-descricao"),
+    aoPreencher: (itens, resumo) => preencherTotalNotaAvulsa(itens, resumo) };
+}
+function ligarAnexoNota(botaoId, arquivoId, ctxFn) {
+  if ($(botaoId)) $(botaoId).onclick = () => { const inp = $(arquivoId); if (inp && inp.click) inp.click(); };
+  if ($(arquivoId)) $(arquivoId).onchange = async ev => {
+    const inp = (ev && ev.target) || $(arquivoId);
+    const arquivo = inp && inp.files && inp.files[0];
+    try { if (arquivo) await processarAnexoNota(arquivo, ctxFn()); }
+    finally { if (inp) inp.value = ""; } // permite anexar o mesmo arquivo de novo
+  };
+}
+ligarAnexoNota("nota-anexar", "nota-anexo-arquivo", ctxNotaLista);
+ligarAnexoNota("notaav-anexar", "notaav-anexo-arquivo", ctxNotaAvulsa);
 // Colar a nota inteira direto no campo: reconhece e otimiza na hora.
 if ($("nota-itens")) $("nota-itens").onpaste = () => setTimeout(() =>
   reconhecerItensColadosNoCampo($("nota-itens"), "nota-previa", $("nota-chave-status"), null,
