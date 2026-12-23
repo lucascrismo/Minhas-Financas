@@ -89,6 +89,10 @@ function preencherDonos() {
 const naVisao = (dono, visao) => !visao || visao === "Todos" || donoNormalizado(dono) === visao;
 
 const lancamentos = () => dados().lancamentos || [];
+// Pix no credito: destinoTipo "terceiros" = foi direto pra outra pessoa,
+// nao entrou em conta nenhuma dele; sem o campo (legado) ou "minha" =
+// entrou na conta dele e virou saldo positivo (conta no Entrou do mes).
+function pixParaMinhaConta(l) { return !!l && l.tipo === "pix_credito" && l.destinoTipo !== "terceiros"; }
 const contaPorId = id => dados().contas.find(c => c.id === id);
 function saldosDaConta(conta) {
   if (Array.isArray(conta.saldos) && conta.saldos.length) return conta.saldos;
@@ -108,7 +112,7 @@ function saldoAtual(conta, moeda) {
     if ((l.moeda || "BRL") !== m) return;
     const v = Number(l.valor) || 0;
     if (l.tipo === "entrada" && l.contaId === conta.id) s += v;
-    if (l.tipo === "pix_credito" && l.contaId === conta.id) s += v;
+    if (pixParaMinhaConta(l) && l.contaId === conta.id) s += v;
     if (l.tipo === "pagamento_pix" && l.contaId === conta.id) s -= v;
     if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
     if (l.tipo === "pagamento" && l.contaId === conta.id) s -= v;
@@ -232,9 +236,9 @@ function totaisDoMes(mes, visao) {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
     // Vale (Sodexo) tem visao separada: recarga nao e "entrou" e gasto no vale nao e "saiu das contas"
-    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return;
+    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida" || l.tipo === "pix_credito")) return;
     if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
-    if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
+    if (l.tipo === "entrada" || pixParaMinhaConta(l)) entrou += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
@@ -508,6 +512,16 @@ function renderCasa() {
   ).join("") + `<p><strong>Total mensal da casa: ${dinheiro(totalCasaMensal(), "BRL")}</strong> — soma nas contas previstas quando maior que zero.</p>`;
   const btnSalvarCasa = $("salvar-casa"); if (btnSalvarCasa) btnSalvarCasa.disabled = !podeEditarSecao("casa");
 }
+// Receitas previstas que cobrem as contas de `mes`: tudo que ainda esta
+// previsto pra cair ate o fim daquele mes (salario de jan cobre jan;
+// prevista de fev nao cobre jan). Ao confirmar, vira entrada e sai daqui,
+// entao nunca conta duas vezes com o saldo.
+function receitasPrevistasAte(mes, visao) {
+  const itens = lancamentos().filter(l => l.tipo === "entrada_prevista" && naVisao(l.dono, visao)
+    && String(l.data || "").slice(0, 7) <= mes)
+    .sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")));
+  return { itens, total: itens.reduce((s2, l) => s2 + (Number(l.valor) || 0), 0) };
+}
 function previstoMes(mes, visao, fim) {
   let total = 0; const partes = []; const itens = [];
   dados().cartoes.filter(k => naVisao(k.dono, visao)).forEach(k => {
@@ -609,7 +623,7 @@ function saldoAte(conta, moeda, fim) {
       return;
     }
     if ((l.moeda || "BRL") !== moeda) return;
-    if ((l.tipo === "entrada" || l.tipo === "pix_credito") && l.contaId === conta.id) s += v;
+    if ((l.tipo === "entrada" || pixParaMinhaConta(l)) && l.contaId === conta.id) s += v;
     if (l.tipo === "saida" && l.forma !== "credito" && l.contaId === conta.id) s -= v;
     if ((l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra") && l.contaId === conta.id) s -= v;
     if (l.tipo === "transferencia" && l.contaId === conta.id) s -= v;
@@ -661,9 +675,9 @@ function totaisPeriodo(periodo, visao) {
   lancamentos().filter(l => periodo.teste(l.data || "")).forEach(l => {
     if (!naVisao(l.dono, visao)) return;
     const conta = contaPorId(l.contaId);
-    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return;
+    if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida" || l.tipo === "pix_credito")) return;
     if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return;
-    if (l.tipo === "entrada") entrou += Number(l.valor) || 0;
+    if (l.tipo === "entrada" || pixParaMinhaConta(l)) entrou += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma === "credito") credito += Number(l.valor) || 0;
     if (l.tipo === "saida" && l.forma !== "credito") saiu += Number(l.valor) || 0;
     if (l.tipo === "pagamento" || l.tipo === "pagamento_pix") saiu += Number(l.valor) || 0;
@@ -715,7 +729,10 @@ function painel() {
   const proxMes = somarMes(periodoPainel.fim.slice(0, 7), 1);
   const previsto = previstoMes(proxMes, visao, fimPainel);
   const historico = fimPainel < hoje();
-  const faltaCompletar = Math.max(0, previsto.total - Math.max(0, disponivel));
+  const previstas = receitasPrevistasAte(proxMes, visao);
+  const cobertura = disponivel + previstas.total;
+  const faltaCompletar = Math.max(0, previsto.total - cobertura);
+  const folga = cobertura - previsto.total;
   const periodo = periodoSelecionado();
   const tm = totaisPeriodo(periodo, visao);
   const detalhes = {};
@@ -742,9 +759,9 @@ function painel() {
   const itensFluxo = fluxo => lancamentos().filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao))
     .filter(l => {
       const conta = contaPorId(l.contaId);
-      if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida")) return false;
+      if (contaVale(conta) && (l.tipo === "entrada" || l.tipo === "saida" || l.tipo === "pix_credito")) return false;
       if (l.tipo !== "transporte_uso" && l.forma !== "credito" && (l.moeda || (conta ? conta.moeda : "BRL")) !== "BRL") return false;
-      if (fluxo === "entrou") return l.tipo === "entrada";
+      if (fluxo === "entrou") return l.tipo === "entrada" || pixParaMinhaConta(l);
       if (fluxo === "credito") return l.tipo === "saida" && l.forma === "credito";
       return (l.tipo === "saida" && l.forma !== "credito") || l.tipo === "pagamento" || l.tipo === "pagamento_pix"
         || l.tipo === "transporte_compra" || l.tipo === "cambio";
@@ -785,20 +802,36 @@ function painel() {
   const urbsUsado = lancamentos().filter(l=>l.tipo==="transporte_uso").reduce((s2,l)=>s2+(Number(l.valor)||0),0);
   html += card("urbs", "Saldo Urbs (R$)", `<span class="positivo">${dinheiro(saldoTransporte(), "BRL")}</span>`,
     (urbsEntradas>0 ? `Abastecido ${dinheiro(urbsEntradas,"BRL")} · usado ${dinheiro(urbsUsado,"BRL")}` : "") + miniBarra([{nome:"Saldo restante",valor:Math.max(0,saldoTransporte()),cor:"#22c55e"},{nome:"Ja usado",valor:urbsUsado,cor:"#eab308"}]));
+  const txtPrevistas = previstas.total > 0.004 ? ` · previstas ${dinheiro(previstas.total, "BRL")}` : "";
   detalhes.previsto = { titulo: "Contas previstas em " + mesBR(proxMes), itens: previsto.itens,
-    resumo: `Total previsto ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.${historico ? " Faturas/Pix do período; boletos/assinaturas atuais." : ""}`,
+    resumo: `Contas ${dinheiro(previsto.total, "BRL")} · disponível ${dinheiro(disponivel, "BRL")}${txtPrevistas} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(folga, "BRL")}.${historico ? " Faturas/Pix do período; boletos/assinaturas atuais." : ""}`,
     vazio: "Nada previsto." };
   html += card("previsto", `Contas previstas em ${mesBR(proxMes)} (R$)`, dinheiro(previsto.total, "BRL"),
     miniBarra(previsto.itens.map((i,idx)=>({nome:i.nome,valor:i.valor,cor:["#06b6d4","#b3261e","#eab308","#22c55e","#a855f7","#f97316"][idx%6]}))),
     ` id="card-previsto"`);
-  detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar pro mês que vem" : "Folga pro mês que vem", itens: previsto.itens,
-    resumo: `Previsto de ${mesBR(proxMes)}: ${dinheiro(previsto.total, "BRL")} · sobrou pra gastar: ${dinheiro(disponivel, "BRL")} · ${faltaCompletar > 0.004 ? "falta completar " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(Math.max(0, disponivel) - previsto.total, "BRL")}.`,
+  detalhes["falta-folga"] = { titulo: faltaCompletar > 0.004 ? "Falta completar em " + mesBR(proxMes) : "Folga em " + mesBR(proxMes),
+    itens: [...previstas.itens.map(l => ({ nome: l.descricao || "Receita prevista", detalhe: "prevista " + dataBR(l.data) + " · conta " + ((contaPorId(l.contaId) || {}).nome || "?"), valor: Number(l.valor) || 0 })),
+            ...previsto.itens.map(i => ({ ...i, valor: -i.valor }))],
+    resumo: `Contas ${dinheiro(previsto.total, "BRL")} − disponível ${dinheiro(disponivel, "BRL")}${previstas.total > 0.004 ? " − previstas " + dinheiro(previstas.total, "BRL") : ""} = ${faltaCompletar > 0.004 ? "falta " + dinheiro(faltaCompletar, "BRL") : "folga de " + dinheiro(folga, "BRL")}.`,
     vazio: "Nada previsto." };
   html += card("falta-folga", `${faltaCompletar > 0.004 ? "Falta completar em " + mesBR(proxMes) + " (R$)" : "Folga em " + mesBR(proxMes) + " (R$)"}`,
-    `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : Math.max(0, disponivel) - previsto.total, "BRL")}</span>`,
-    faltaCompletar > 0.004
-      ? `Previsto ${dinheiro(previsto.total,"BRL")} · disponivel ${dinheiro(Math.max(0,disponivel),"BRL")}` + miniBarra([{nome:"Ja disponivel",valor:Math.max(0,disponivel),cor:"#22c55e"},{nome:"Falta completar",valor:faltaCompletar,cor:"#b3261e"}])
-      : `Previsto ${dinheiro(previsto.total,"BRL")} · disponivel ${dinheiro(Math.max(0,disponivel),"BRL")}` + miniBarra([{nome:"Previsto do mes",valor:previsto.total,cor:"#eab308"},{nome:"Folga",valor:Math.max(0,disponivel)-previsto.total,cor:"#22c55e"}]));
+    `<span class="${faltaCompletar > 0.004 ? "negativo" : "positivo"}">${dinheiro(faltaCompletar > 0.004 ? faltaCompletar : folga, "BRL")}</span>`,
+    `Previsto ${dinheiro(previsto.total,"BRL")} · disponível ${dinheiro(disponivel,"BRL")}${txtPrevistas}`
+    + (faltaCompletar > 0.004
+      ? miniBarra([{nome:"Disponível",valor:Math.max(0,disponivel),cor:"#22c55e"},{nome:"Previstas",valor:previstas.total,cor:"#3b82f6"},{nome:"Falta completar",valor:faltaCompletar,cor:"#b3261e"}])
+      : miniBarra([{nome:"Contas previstas",valor:previsto.total,cor:"#eab308"},{nome:"Folga",valor:folga,cor:"#22c55e"}])));
+  // Quadrante Planejamento (v114): previstas x contas do mes seguinte e a
+  // diferenca, igual ao Planejamento da aba Lancamentos, sem texto longo.
+  detalhes.planejamento = { titulo: "Planejamento em " + mesBR(proxMes),
+    itens: [{ nome: "Sobrou pra gastar", detalhe: "disponível hoje", valor: disponivel },
+            ...previstas.itens.map(l => ({ nome: l.descricao || "Receita prevista", detalhe: "prevista " + dataBR(l.data) + " · conta " + ((contaPorId(l.contaId) || {}).nome || "?"), valor: Number(l.valor) || 0 })),
+            ...previsto.itens.map(i => ({ ...i, valor: -i.valor }))],
+    resumo: `${dinheiro(disponivel, "BRL")} + previstas ${dinheiro(previstas.total, "BRL")} − contas ${dinheiro(previsto.total, "BRL")} = ${folga >= 0 ? "sobram " + dinheiro(folga, "BRL") : "faltam " + dinheiro(-folga, "BRL")}.`,
+    vazio: "Nada previsto." };
+  html += card("planejamento", `Planejamento em ${mesBR(proxMes)} (R$)`,
+    `<span class="${folga < -0.004 ? "negativo" : "positivo"}">${dinheiro(Math.abs(folga), "BRL")}</span>`,
+    `${folga < -0.004 ? "Faltam" : "Sobram"} · previstas ${dinheiro(previstas.total,"BRL")} · contas ${dinheiro(previsto.total,"BRL")}`
+    + miniBarra([{nome:"Disponível",valor:Math.max(0,disponivel),cor:"#22c55e"},{nome:"Previstas",valor:previstas.total,cor:"#3b82f6"},{nome:"Falta",valor:faltaCompletar,cor:"#b3261e"}]));
   const porMoedaReservado = {};
   reservadas.forEach(c => saldosDaConta(c).forEach(s => { porMoedaReservado[s.moeda] = (porMoedaReservado[s.moeda] || 0) + saldoAte(c, s.moeda, fimPainel); }));
   Object.keys(porMoedaReservado).forEach(m => {
@@ -1254,7 +1287,7 @@ function renderPlanejamento() {
   const mesLanc = ($("filtro-mes") && $("filtro-mes").value) || hoje().slice(0,7);
   const proxMes = somarMes(mesLanc,1);
   const previsto = previstoMes(proxMes,"Todos",hoje());
-  const entradasPrevistas = previstas.filter(l=>String(l.data).slice(0,7)<=proxMes).reduce((s,l)=>s+(Number(l.valor)||0),0);
+  const entradasPrevistas = receitasPrevistasAte(proxMes, "Todos").total;
   const falta = previsto.total - disponivel - entradasPrevistas;
   let html = previstas.length ? previstas.map(l=>`<div class="item"><div><span class="nome">${esc(l.descricao)}</span><small>previsto ${dataBR(l.data)} · conta ${esc((contaPorId(l.contaId)||{}).nome||"?")} · ainda não entra no saldo</small></div><div class="direita"><span class="saldo">${dinheiro(l.valor,"BRL")}</span><button class="editar" data-confirmar-prevista="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Confirmar recebimento</button><button class="editar" data-excluir-prevista="${esc(l.id)}" ${podeEditarSecao("lancamentos") ? "" : "disabled"}>Excluir</button></div></div>`).join("")
     : '<p class="vazio">Nenhuma receita prevista. Use "+ Receita prevista" quando souber o salário que vai cair.</p>';
@@ -1263,7 +1296,7 @@ function renderPlanejamento() {
   if (caixa.querySelectorAll) {
     caixa.querySelectorAll("[data-confirmar-prevista]").forEach(b=>b.onclick=()=>{
       const l = lancamentos().find(x=>x.id===b.dataset.confirmarPrevista); if(!l) return;
-      l.tipo="entrada"; l.data=hoje(); l.criadoEm=Date.now(); l.categoria=l.categoria||"Salário";
+      l.tipo="entrada"; l.data=hoje(); l.criadoEm=Date.now(); l.categoria=l.categoria||"Salário"; l.moeda=l.moeda||"BRL";
       window.fb.salvarDados(); redesenhar();
     });
     caixa.querySelectorAll("[data-excluir-prevista]").forEach(b=>b.onclick=()=>{
@@ -1301,13 +1334,15 @@ function listaLancamentos() {
     const conta = contaPorId(l.contaId);
     const destino = contaPorId(l.destinoId);
     const moeda = l.moeda || (conta ? conta.moeda : "BRL");
-    const sinal = (l.tipo === "entrada" || l.tipo === "pix_credito" || l.tipo === "estorno") ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
-    const classe = (l.tipo === "entrada" || l.tipo === "pix_credito" || l.tipo === "estorno") ? "positivo" : (l.tipo === "saida" || l.tipo === "pagamento_pix") ? "negativo" : "";
+    const sinal = (l.tipo === "entrada" || pixParaMinhaConta(l) || l.tipo === "estorno") ? "+" : (l.tipo === "saida" || l.tipo === "pagamento" || l.tipo === "pagamento_pix" || l.tipo === "transporte_compra" || l.tipo === "transporte_uso") ? "−" : l.tipo === "detalhe" ? "=" : "⇄";
+    const classe = (l.tipo === "entrada" || pixParaMinhaConta(l) || l.tipo === "estorno") ? "positivo" : (l.tipo === "saida" || l.tipo === "pagamento_pix") ? "negativo" : "";
     const detalhe = l.tipo === "cambio" ? `conversão na ${esc(conta ? conta.nome : "?")}: saiu ${dinheiro(l.valorOrigem, l.moedaOrigem || "BRL")} (câmbio ${esc(l.cambio)} + taxa ${esc(l.taxaPct)}%) e entrou ${dinheiro(l.valor, l.moedaDestino)}` : l.tipo === "transporte_compra"
       ? `saldo Urbs ${dinheiro(l.valorSaldo, "BRL")} + taxa ${dinheiro(l.taxa, "BRL")} · ${esc(l.modalidade || "")} · saiu de ${esc(conta ? conta.nome : "?")}`
       : l.tipo === "transporte_uso" ? "uso do cartão Urbs"
       : l.tipo === "pix_credito"
-      ? `entrou na conta ${esc(conta ? conta.nome : "?")} · deve ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x (dívida separada, não é receita)`
+      ? pixParaMinhaConta(l)
+        ? `entrou na conta ${esc(conta ? conta.nome : "?")} · deve ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x`
+        : `foi para ${esc(l.destinatario || "terceiros")} · deve ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x`
       : l.tipo === "pagamento_pix"
       ? `parcela do Pix no crédito · saiu de ${esc(conta ? conta.nome : "?")}`
       : l.tipo === "estorno" ? `estorno no cartão ${esc((cartaoPorId(l.cartaoId) || {}).nome || "")} · abate na fatura de ${mesBR(l.faturaMes)}`
@@ -1453,7 +1488,7 @@ $("dpv-salvar").onclick = () => {
   const valor = Number($("dpv-valor").value) || 0;
   if (!(valor > 0)) { alert("Informe o valor previsto."); return; }
   const conta = contaPorId($("dpv-conta").value);
-  dados().lancamentos.push({ id: uid(), tipo: "entrada_prevista", data: $("dpv-data").value || hoje(), descricao: $("dpv-descricao").value.trim() || "Receita prevista", valor, categoria: "Salário", contaId: conta ? conta.id : "", dono: donoNormalizado(conta ? conta.dono : ""), criadoEm: Date.now() });
+  dados().lancamentos.push({ id: uid(), tipo: "entrada_prevista", data: $("dpv-data").value || hoje(), descricao: $("dpv-descricao").value.trim() || "Receita prevista", valor, categoria: "Salário", moeda: "BRL", contaId: conta ? conta.id : "", dono: donoNormalizado(conta ? conta.dono : ""), criadoEm: Date.now() });
   window.fb.salvarDados(); $("dlg-prevista").close(); redesenhar();
 };
 $("nova-transferencia").onclick = () => abrirLancamento(null, "transferencia");
@@ -1496,7 +1531,8 @@ $("dl-salvar").onclick = () => {
     contaId: (tipo === "detalhe" || tipo === "transporte_uso" || ehUrbs || ehEstornoSalvar) ? "" : $("dl-conta").value,
     destinoId: tipoFinal === "transferencia" ? $("dl-destino").value : "",
     bolso: !ehEstornoSalvar && !ehUrbs && contaVale(contaPorId($("dl-conta").value)) ? $("dl-bolso").value : "",
-    destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : "",
+    destinatario: tipo === "saida" && formaEscolhida === "pix" && $("dl-destino-tipo").value === "terceiros" ? $("dl-destinatario").value.trim() : (anterior.destinatario || ""),
+    destinoTipo: anterior.destinoTipo || "",
     forma: ehUrbs ? "" : tipo === "saida" ? formaEscolhida : "",
     cartaoId: tipoFinal === "estorno" ? $("dl-estorno-cartao").value : tipo === "pagamento" ? (anterior.cartaoId || "") : (tipo === "saida" && $("dl-forma").value === "credito") || tipo === "pix_credito" ? $("dl-cartao").value : "",
     faturaMes: tipoFinal === "estorno" ? $("dl-estorno-fatura").value : (anterior.faturaMes || ""),
@@ -1572,7 +1608,7 @@ function listaPixCredito() {
     return `<div class="item">
       <div>
         <span class="nome">${esc(l.descricao)}</span><span class="chip">${esc(nomeDoDono(l.dono))}</span>
-        <small>entrou ${dinheiro(l.valor, "BRL")} na conta ${esc((contaPorId(l.contaId) || {}).nome || "?")} · total a pagar ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x de ${dinheiro(l.valorParcela, "BRL")} a partir de ${mesBR(l.faturaInicio)}${prox > 0.004 ? " · mês que vem " + dinheiro(prox, "BRL") : ""}</small>
+        <small>${pixParaMinhaConta(l) ? "entrou " + dinheiro(l.valor, "BRL") + " na conta " + esc((contaPorId(l.contaId) || {}).nome || "?") : dinheiro(l.valor, "BRL") + " para " + esc(l.destinatario || "terceiros")} · total a pagar ${dinheiro(l.totalPagar, "BRL")} em ${esc(l.parcelas)}x de ${dinheiro(l.valorParcela, "BRL")} a partir de ${mesBR(l.faturaInicio)}${prox > 0.004 ? " · mês que vem " + dinheiro(prox, "BRL") : ""}</small>
       </div>
       <div class="direita">
         <span class="saldo">${restante > 0.004 ? dinheiro(restante, "BRL") : "quitado ✓"}</span><small>ainda deve</small>
@@ -1598,12 +1634,22 @@ function pagarParcelaPix(id) {
   window.fb.salvarDados();
   redesenhar();
 }
+function ajustarDestinoPix() {
+  const terceiros = $("dpx-destino-tipo") && $("dpx-destino-tipo").value === "terceiros";
+  if ($("dpx-destinatario-box")) $("dpx-destinatario-box").hidden = !terceiros;
+  if ($("dpx-conta-rotulo")) $("dpx-conta-rotulo").textContent = terceiros ? "Parcelas saem de qual conta" : "Entrou em qual conta";
+  if ($("dpx-recebido-rotulo")) $("dpx-recebido-rotulo").textContent = terceiros ? "Valor do Pix (R$)" : "Saldo que entra na conta (R$)";
+  atualizarResumoPix();
+}
 function atualizarResumoPix() {
   const recebido = Number($("dpx-recebido").value) || 0;
   const total = Number($("dpx-total").value) || 0;
   const n = Math.max(1, Number($("dpx-parcelas").value) || 1);
+  const terceiros = $("dpx-destino-tipo") && $("dpx-destino-tipo").value === "terceiros";
   $("dpx-resumo").textContent = recebido > 0 && total > 0
-    ? `Entra ${dinheiro(recebido, "BRL")} na conta e você paga ${dinheiro(total, "BRL")} em ${n}x de ${dinheiro(total / n, "BRL")}${total > recebido ? " (juros de " + dinheiro(total - recebido, "BRL") + ")" : ""}.`
+    ? terceiros
+      ? `Vai ${dinheiro(recebido, "BRL")} para ${($("dpx-destinatario") && $("dpx-destinatario").value.trim()) || "terceiros"} e você paga ${dinheiro(total, "BRL")} em ${n}x de ${dinheiro(total / n, "BRL")}${total > recebido ? " (juros de " + dinheiro(total - recebido, "BRL") + ")" : ""}.`
+      : `Entra ${dinheiro(recebido, "BRL")} na conta e você paga ${dinheiro(total, "BRL")} em ${n}x de ${dinheiro(total / n, "BRL")}${total > recebido ? " (juros de " + dinheiro(total - recebido, "BRL") + ")" : ""}.`
     : "";
 }
 $("novo-pix-credito").onclick = () => {
@@ -1612,17 +1658,22 @@ $("novo-pix-credito").onclick = () => {
   $("dpx-cartao").innerHTML = '<option value="">Sem cartão (dívida separada)</option>' + dados().cartoes.map(k=>`<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join("");
   $("dpx-data").value = hoje();
   $("dpx-inicio").value = somarMes(mesAtual(), 1);
-  atualizarResumoPix();
+  if ($("dpx-destino-tipo")) $("dpx-destino-tipo").value = "minha";
+  if ($("dpx-destinatario")) $("dpx-destinatario").value = "";
+  ajustarDestinoPix();
   $("dlg-pix-credito").showModal();
 };
 $("dpx-cancelar").onclick = () => $("dlg-pix-credito").close();
-["dpx-recebido", "dpx-total", "dpx-parcelas"].forEach(id => { $(id).oninput = atualizarResumoPix; });
+["dpx-recebido", "dpx-total", "dpx-parcelas", "dpx-destinatario"].forEach(id => { if ($(id)) $(id).oninput = atualizarResumoPix; });
+if ($("dpx-destino-tipo")) $("dpx-destino-tipo").onchange = ajustarDestinoPix;
 $("dpx-salvar").onclick = () => {
   const recebido = Number($("dpx-recebido").value) || 0;
   const total = Number($("dpx-total").value) || 0;
   const n = Math.max(1, Number($("dpx-parcelas").value) || 1);
+  const terceiros = $("dpx-destino-tipo") && $("dpx-destino-tipo").value === "terceiros";
   if (!$("dpx-conta").value) { alert("Cadastre uma conta livre primeiro (ex.: Santander ou Nubank)."); return; }
-  if (!(recebido > 0) || !(total > 0)) { alert("Informe o saldo que entra e o total que você vai pagar."); return; }
+  if (terceiros && !($("dpx-destinatario") && $("dpx-destinatario").value.trim())) { alert("Informe quem recebeu o Pix."); return; }
+  if (!(recebido > 0) || !(total > 0)) { alert(terceiros ? "Informe o valor do Pix e o total que você vai pagar." : "Informe o saldo que entra e o total que você vai pagar."); return; }
   if (!Array.isArray(dados().lancamentos)) dados().lancamentos = [];
   dados().lancamentos.push({
     id: uid(), tipo: "pix_credito", data: $("dpx-data").value || hoje(),
@@ -1631,6 +1682,8 @@ $("dpx-salvar").onclick = () => {
     valorParcela: Math.round(total / n * 100) / 100,
     faturaInicio: $("dpx-inicio").value || somarMes(mesAtual(), 1),
     contaId: $("dpx-conta").value, cartaoId: $("dpx-cartao").value || "", moeda: "BRL", categoria: "Pix no crédito",
+    destinoTipo: terceiros ? "terceiros" : "minha",
+    destinatario: terceiros ? $("dpx-destinatario").value.trim() : "",
     dono: donoNormalizado((contaPorId($("dpx-conta").value) || {}).dono)
   });
   window.fb.salvarDados();
@@ -5203,7 +5256,7 @@ function aplicarOrdemPainel() {
   });
   const cfg = dados().painel || {};
   const { ordem, ocultos, niveisCfg } = migrarPainelCredito(cfg);
-  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "cartoes-de-credito-r": "Saídas", "faturas-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos" };
+  const niveis = { "sobrou-pra-gastar-r": "Entradas", "entrou-periodo": "Entradas", "saiu-periodo": "Entradas", "saldo-sodexo-r": "Entradas", "saldo-urbs-r": "Entradas", "cartoes-de-credito-r": "Saídas", "faturas-credito-r": "Saídas", "contas-previstas": "Compromissos", "falta-folga-mes-que-vem": "Compromissos", "boletos-r": "Compromissos", "contas-do-mes-r": "Compromissos", "assinaturas-por-mes-r": "Compromissos", "planejamento-r": "Compromissos" };
   const nivelDe = c => ({ Saldos: "Entradas", "Débitos": "Saídas" }[niveisCfg[c.dataset.card]] || niveisCfg[c.dataset.card]) || niveis[c.dataset.card] || (c.dataset.card.startsWith("reservado") || c.dataset.card.startsWith("disponivel") ? "Entradas" : "Compromissos");
   const ordemNivel = { Saldos: 0, "Saídas": 1, Compromissos: 2 };
   cards.sort((a, b) => ordemNivel[nivelDe(a)] - ordemNivel[nivelDe(b)] || ((ordem.indexOf(a.dataset.card) < 0 ? 999 : ordem.indexOf(a.dataset.card)) - (ordem.indexOf(b.dataset.card) < 0 ? 999 : ordem.indexOf(b.dataset.card))));

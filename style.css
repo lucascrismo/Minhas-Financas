@@ -60,7 +60,7 @@ dialog::backdrop{background:rgba(15,31,26,.45)}
 dialog h2{margin:0 0 14px}
 dialog label{display:block;margin:12px 0;font-size:.94rem;color:var(--suave)}
 dialog input,dialog select{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;color:var(--texto);background:#fff}
-.grade2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grade2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
 .acoes{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
 @media (max-width:560px){.grade2{grid-template-columns:1fr}.item{align-items:flex-start}}
 
@@ -293,3 +293,5 @@ body.organizando .resumo.clicavel{cursor:grab}
 #nota-pagamentos-resumo.erro{color:var(--perigo)}
 #nota-lancar-status.ok{color:var(--verde);font-weight:700}
 #nota-lancar-status.erro{color:var(--perigo);font-weight:700}
+
+/* v114: rotulo de duas linhas ao lado de uma linha nao desalinha o campo vizinho (grade2 alinha pela base, desktop e mobile). */

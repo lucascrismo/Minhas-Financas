@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=113">
+<link rel="stylesheet" href="style.css?v=114">
 </head>
 <body>
 <header class="topo">
@@ -319,7 +319,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 113 · 22/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 114 · 23/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
@@ -411,12 +411,17 @@
   <h2>Pix no crédito parcelado</h2>
   <label>Descrição <input id="dpx-descricao" placeholder="Ex.: Pix ShopeePay"></label>
   <div class="grade2">
-    <label>Entrou em qual conta <select id="dpx-conta"></select></label>
+    <label>Pix vai para <select id="dpx-destino-tipo">
+      <option value="minha">Minha conta</option>
+      <option value="terceiros">Terceiros</option>
+    </select></label>
+    <label><span id="dpx-conta-rotulo">Entrou em qual conta</span> <select id="dpx-conta"></select></label>
+    <label id="dpx-destinatario-box" hidden>Quem recebeu <input id="dpx-destinatario" placeholder="Nome de quem recebeu"></label>
     <label>Parcelas vão pra fatura de qual cartão <select id="dpx-cartao"></select></label>
     <label>Data <input id="dpx-data" type="date"></label>
   </div>
   <div class="grade2">
-    <label>Saldo que entra na conta (R$) <input id="dpx-recebido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 500,00"></label>
+    <label><span id="dpx-recebido-rotulo">Saldo que entra na conta (R$)</span> <input id="dpx-recebido" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 500,00"></label>
     <label>Total que vou pagar, com juros (R$) <input id="dpx-total" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 560,00"></label>
   </div>
   <div class="grade2">
@@ -672,7 +677,7 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=113"></script>
-<script type="module" src="firebase.js?v=113"></script>
+<script src="app.js?v=114"></script>
+<script type="module" src="firebase.js?v=114"></script>
 </body>
 </html>
