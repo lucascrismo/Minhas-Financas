@@ -4,14 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão Financeira</title>
-<link rel="stylesheet" href="style.css?v=114">
+<link rel="stylesheet" href="style.css?v=115">
 </head>
 <body>
 <header class="topo">
-  <div>
-    <h1>💰 Gestão Financeira</h1>
+  <div class="topo-titulo">
+    <h1>Gestão Financeira</h1>
+    <p class="saudacao" id="saudacao"></p>
   </div>
-  <div id="conta" class="conta"></div>
+  <div class="topo-acoes">
+    <button class="icone-topo" id="btn-tema" type="button" title="Tema escuro" aria-label="Tema escuro" aria-pressed="false">🌙</button>
+    <button class="icone-topo" id="btn-olhinho" type="button" title="Ocultar valores" aria-label="Ocultar valores" aria-pressed="false">👁️</button>
+    <div id="conta" class="conta"></div>
+  </div>
 </header>
 
 <main class="w">
@@ -42,14 +47,14 @@
     <div id="modulo-financas" hidden>
       <p><button class="btn sec" id="voltar-inicio-financas" type="button">← Início</button></p>
     <nav class="abas">
-      <button data-aba="painel" class="ativa">🏠 Painel</button>
-      <button data-aba="contas">🏦 Contas</button>
-      <button data-aba="lancamentos">🧾 Lançamentos</button>
-      <button data-aba="cartoes">💳 Cartões</button>
-      <button data-aba="compromissos">📌 Compromissos</button>
-      <button data-aba="transporte">🚌 Transporte</button>
-      <button data-aba="casa">🏡 Casa</button>
-      <button data-aba="dados">⚙️ Dados</button>
+      <button data-aba="painel" class="ativa">Painel</button>
+      <button data-aba="contas">Contas</button>
+      <button data-aba="lancamentos">Lançamentos</button>
+      <button data-aba="cartoes">Cartões</button>
+      <button data-aba="compromissos">Compromissos</button>
+      <button data-aba="transporte">Transporte</button>
+      <button data-aba="casa">Casa</button>
+      <button data-aba="dados">Dados</button>
     </nav>
 
     <section id="aba-painel">
@@ -319,7 +324,7 @@
   </div>
 
   <p class="vazio centro" id="carregando">Verificando login…</p>
-  <p class="vazio centro" id="versao-site">Versão 114 · 23/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
+  <p class="vazio centro" id="versao-site">Versão 115 · 27/12/2026 · Desenvolvido por Lucas Cristian de Moraes</p>
 <dialog id="dlg-prevista">
   <h2>Receita prevista</h2>
   <label>Descrição <input id="dpv-descricao" placeholder="Ex.: Salário"></label>
@@ -677,7 +682,8 @@
   <div class="acoes"><button class="btn sec" id="camera-fechar" type="button">Fechar</button></div>
 </dialog>
 
-<script src="app.js?v=114"></script>
-<script type="module" src="firebase.js?v=114"></script>
+<button class="fab" id="fab-novo" type="button" title="Novo gasto" aria-label="Novo gasto" hidden>+</button>
+<script src="app.js?v=115"></script>
+<script type="module" src="firebase.js?v=115"></script>
 </body>
 </html>

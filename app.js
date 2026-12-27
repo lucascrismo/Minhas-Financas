@@ -6,14 +6,61 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const hoje = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 
 const MOEDAS = { BRL: "R$", USD: "US$", EUR: "€" };
+// v115: olhinho (oculta valores) e tema escuro (lua), preferencia no aparelho.
+const prefLocal = (chave, valor) => { try { if (typeof localStorage === "undefined") return null;
+  if (valor === undefined) return localStorage.getItem(chave);
+  localStorage.setItem(chave, valor); } catch (e) {} return null; };
+let valoresOcultos = prefLocal("valores-ocultos") === "1";
+let temaEscuro = prefLocal("tema-escuro") === "1";
+function aplicarOlhinhoTema() {
+  if (document.body && document.body.classList) {
+    document.body.classList.toggle("valores-ocultos", valoresOcultos);
+    document.body.classList.toggle("tema-escuro", temaEscuro);
+  }
+  const olho = $("btn-olhinho"), lua = $("btn-tema");
+  if (olho) { olho.textContent = valoresOcultos ? "🙈" : "👁️";
+    olho.title = valoresOcultos ? "Mostrar valores" : "Ocultar valores";
+    if (olho.setAttribute) { olho.setAttribute("aria-label", olho.title);
+      olho.setAttribute("aria-pressed", valoresOcultos ? "true" : "false"); } }
+  if (lua) { lua.textContent = temaEscuro ? "☀️" : "🌙";
+    lua.title = temaEscuro ? "Tema claro" : "Tema escuro";
+    if (lua.setAttribute) { lua.setAttribute("aria-label", lua.title);
+      lua.setAttribute("aria-pressed", temaEscuro ? "true" : "false"); } }
+}
+function alternarOlhinho() {
+  valoresOcultos = !valoresOcultos;
+  prefLocal("valores-ocultos", valoresOcultos ? "1" : "0");
+  aplicarOlhinhoTema();
+  if ($("app") && !$("app").hidden) redesenhar();
+}
+function alternarTema() {
+  temaEscuro = !temaEscuro;
+  prefLocal("tema-escuro", temaEscuro ? "1" : "0");
+  aplicarOlhinhoTema();
+}
 const TIPOS = {
   corrente: "Conta corrente", poupanca: "Poupança / investimento",
   internacional: "Conta internacional", beneficio: "Benefício (vale)",
   dinheiro: "Dinheiro em espécie", outro: "Outro"
 };
 function dinheiro(valor, moeda) {
+  const simbolo = MOEDAS[moeda] || moeda || "R$";
+  if (valoresOcultos) return simbolo + " ••••";
   const v = Number(valor) || 0;
-  return (MOEDAS[moeda] || moeda) + " " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return simbolo + " " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+// v115: cor da bolinha da conta/cartao (banco conhecido ou paleta pelo nome)
+const CORES_BANCO = [["santander","#ec0000"],["nubank","#820ad1"],["nomad","#b8860b"],
+  ["sodexo","#e31837"],["pluxee","#e31837"],["inter","#ff7a00"],["caixa","#005ca9"],
+  ["shopee","#ee4d2d"],["brasil","#c9a227"],["itau","#ec7000"],["bradesco","#cc092f"],
+  ["c6","#444444"],["picpay","#21c25e"],["mercado pago","#009ee3"],["wise","#163300"]];
+function corDoNome(nome) {
+  const n = String(nome || "").toLowerCase();
+  const achou = CORES_BANCO.find(([trecho]) => n.includes(trecho));
+  if (achou) return achou[1];
+  const paleta = ["#177a5b","#0a5cb8","#7c3aed","#db2777","#ea580c","#0891b2","#65a30d","#9333ea"];
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return paleta[h % paleta.length];
 }
 function dataBR(iso) {
   if (!iso) return "";
@@ -754,7 +801,7 @@ function painel() {
     return miniBarra([...mapa.entries()].sort((a,b)=>b[1]-a[1]).map(([nome,valor])=>({nome,valor})));
   };
   const card = (detalhe, rotulo, valor, detalheTxt, extra) =>
-    `<div class="resumo clicavel" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
+    `<div class="resumo clicavel${detalhe === "sobrou" ? " principal" : ""}" data-detalhe="${detalhe}" title="Clique para ver o detalhamento"${extra || ""}><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalheTxt}</div></div>`;
   // Lancamentos que compoem entrou/saiu/credito do periodo (mesma regra dos totais)
   const itensFluxo = fluxo => lancamentos().filter(l => periodo.teste(l.data || "") && naVisao(l.dono, visao))
     .filter(l => {
@@ -789,7 +836,7 @@ function painel() {
       `Refeição ${dinheiro(saldoBolso(c, "refeicao", fimPainel), "BRL")} · Alimentação ${dinheiro(saldoBolso(c, "alimentacao", fimPainel), "BRL")}` + miniBarra([{nome:"Refeição",valor:saldoBolso(c,"refeicao",fimPainel),cor:"#22c55e"},{nome:"Alimentação",valor:saldoBolso(c,"alimentacao",fimPainel),cor:"#f59e0b"}]));
   }); else {
     detalhes["sodexo-vazio"] = { titulo: "Saldo Sodexo", itens: [], vazio: "Nenhum vale cadastrado." };
-    html += card("sodexo-vazio", "Saldo Sodexo (R$)", "R$ 0,00", "Cadastre a conta Sodexo como Benefício (vale) na aba Contas");
+    html += card("sodexo-vazio", "Saldo Sodexo (R$)", dinheiro(0, "BRL"), "Cadastre a conta Sodexo como Benefício (vale) na aba Contas");
   }
   detalhes.urbs = { titulo: "Saldo Urbs", resumo: `Saldo atual do cartão de transporte: ${dinheiro(saldoTransporte(), "BRL")} (saldo inicial ${dinheiro((dados().transporte || {}).saldoInicial, "BRL")} + compras de saldo − usos).`,
     itens: lancamentos().filter(l => l.tipo === "transporte_compra" || l.tipo === "transporte_uso")
@@ -925,7 +972,8 @@ function listaContas() {
     return;
   }
   $("lista-contas").innerHTML = contas.map(c => `
-    <div class="item">
+    <div class="item conta-linha">
+      <span class="bolinha" style="background:${corDoNome(c.nome)}" aria-hidden="true"></span>
       <div>
         <span class="nome">${esc(c.nome)}</span><span class="chip">${esc(nomeDoDono(c.dono))}</span>${c.reservado ? `<span class="chip">reservado${c.reservadoPara ? " · " + esc(c.reservadoPara) : ""}</span>` : ""}
         <small>${esc(TIPOS[c.tipo] || c.tipo)} · saldo de ${dataBR(c.dataSaldo)}${c.obs ? " · " + esc(c.obs) : ""}</small>
@@ -1098,7 +1146,7 @@ function listaCartoes() {
         ${f.falta > 0.004 ? `<button class="editar" data-pagar="${esc(k.id)}|${esc(f.mes)}|${f.falta}" ${podeEditarSecao("cartoes") ? "" : "disabled"}>Pagar</button>` : "<span></span>"}
       </div>`).join("");
     return `
-    <div class="coluna-cartao"><div class="item">
+    <div class="coluna-cartao"><div class="item cartao-cabeca" style="background:linear-gradient(135deg,${esc(k.cor || corDoNome(k.nome))},${esc(corDoNome(k.nome))})">
       <div>
         <span class="nome">${esc(k.nome)}</span><span class="chip">${esc(nomeDoDono(k.dono))}</span>
         <small>Ligado a ${esc(conta ? conta.nome : "conta removida")} · fecha dia ${esc(k.fechamento)} · vence dia ${esc(k.vencimento)}${k.obs ? " · " + esc(k.obs) : ""}</small>
@@ -2079,6 +2127,8 @@ function aplicarPermissoes() {
       caixaLista.querySelectorAll("[data-item-pego], [data-item-editar], [data-item-excluir], [data-pag-campo], [data-pag-remover]")
         .forEach(el => { el.disabled = true; });
   }
+  const fab = $("fab-novo");
+  if (fab) fab.hidden = moduloAtual !== "financas" || !podeEditarSecao("lancamentos");
   const rotuloPermLista = $("lista-permissao");
   if (rotuloPermLista) rotuloPermLista.textContent = ehDonoEspaco() ? "acesso total"
     : podeEditarSecao("lista") ? "pode editar" : "só ver";
@@ -2405,8 +2455,8 @@ function renderListaCompras() {
     ["Total da lista", dinheiro(total, "BRL"), itens.length + " item(ns)"],
     ["Já peguei", dinheiro(pegos, "BRL"), qtdPegos + " de " + itens.length + " item(ns)"],
     ["Falta pegar", dinheiro(arred2(total - pegos), "BRL"), "pelo preço de prateleira"]
-  ]).map(([rotulo, valor, detalhe]) =>
-    `<div class="resumo"><span class="rotulo">${rotulo}</span><span class="valor">${valor}</span><span class="detalhe">${detalhe}</span></div>`).join("");
+  ]).map(([rotulo, valor, detalhe], idx) =>
+    `<div class="resumo${idx === 0 ? " principal" : ""}"><span class="rotulo">${rotulo}</span><span class="valor">${valor}</span><span class="detalhe">${detalhe}</span></div>`).join("");
   // Barra fixa de total (v93): valor final sempre visível enquanto bipa.
   if ($("lista-total-fixo-valor")) {
     $("lista-total-fixo-rotulo").textContent = avulsa ? "Total da compra" : "Total da lista";
@@ -5112,6 +5162,9 @@ $("exportar").onclick = () => {
 
 // ---- Estado geral ----
 function redesenhar() {
+  const saud = $("saudacao");
+  if (saud) { const h = new Date().getHours();
+    saud.textContent = (h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite") + ", " + nomeDaPessoa(meuEmail()); }
   preencherDonos(); painel(); listaContas(); listaLancamentos(); listaCartoes();
   listaCompromissos(); listaTransporte(); listaMembros(); renderListaCompras(); if (abaListaAtual === "nota") renderNotaAvulsa(); renderIntegracaoViagem();
   aplicarPermissoes(); // por último: trata aba ativa e botões dinâmicos das listas
@@ -5354,3 +5407,9 @@ function abrirEstorno(id) {
   $("dl-estorno-fatura").value = parcelasDoLancamento(l)[0]?.mes || somarMes(mesAtual(), 1);
   $("dl-obs").value = "Estorno total ou parcial: ajuste o valor se for parcial";
 }
+
+// v115: olhinho, lua e botao + flutuante
+if ($("btn-olhinho")) $("btn-olhinho").onclick = alternarOlhinho;
+if ($("btn-tema")) $("btn-tema").onclick = alternarTema;
+if ($("fab-novo")) $("fab-novo").onclick = () => abrirLancamento(null, "saida");
+aplicarOlhinhoTema();

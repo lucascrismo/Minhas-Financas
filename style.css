@@ -295,3 +295,123 @@ body.organizando .resumo.clicavel{cursor:grab}
 #nota-lancar-status.erro{color:var(--perigo);font-weight:700}
 
 /* v114: rotulo de duas linhas ao lado de uma linha nao desalinha o campo vizinho (grade2 alinha pela base, desktop e mobile). */
+
+/* v115: redesign clean (referencia: fundo bege, cards brancos arredondados,
+   abas em pilula, card principal colorido, bolinha nas contas, + flutuante,
+   olhinho e lua no topo). So apresentacao; grades e alinhamentos de antes
+   continuam valendo (align-items:end, rotulo de duas linhas nao desalinha). */
+:root{--fundo:#f5f1e8;--card:#ffffff;--texto:#1f2430;--suave:#6f6a5e;
+  --verde:#177a5b;--verde-claro:#e3f2ec;--azul:#0a5cb8;--borda:#e8e2d4;--perigo:#b3261e}
+body{background:var(--fundo)}
+.topo{background:transparent;color:var(--texto);min-height:0;max-width:920px;margin:0 auto;
+  padding:20px 14px 4px;align-items:center}
+.topo h1{font-size:1.45rem;font-weight:800;text-shadow:none;overflow-wrap:break-word}
+.saudacao{margin:2px 0 0;color:var(--suave);font-size:.95rem;min-height:1.2em}
+.topo-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.icone-topo{width:44px;height:44px;flex:0 0 auto;border:1px solid var(--borda);border-radius:50%;
+  background:var(--card);font-size:1.12rem;line-height:1;cursor:pointer;
+  box-shadow:0 2px 8px rgba(60,50,20,.08)}
+.icone-topo:hover{border-color:var(--azul)}
+.conta span{background:var(--card);border:1px solid var(--borda);color:var(--texto)}
+.conta .btn{border-radius:999px}
+.w{padding-top:8px}
+.card{border-radius:22px;padding:20px;box-shadow:0 4px 18px rgba(60,50,20,.06)}
+.btn{background:var(--azul);border-radius:999px;padding:11px 18px;font-weight:600}
+.btn.sec{background:var(--card);color:var(--azul);border:1px solid var(--borda)}
+.btn.perigo{background:var(--card);border-radius:999px}
+.editar{border-radius:999px;padding:7px 14px;font-weight:600}
+.chip{border-radius:999px}
+/* abas em pilula: barra branca, ativa azul; no celular rola de lado */
+.abas{background:var(--card);border:1px solid var(--borda);border-radius:999px;padding:5px;
+  flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;box-shadow:0 4px 18px rgba(60,50,20,.06)}
+.abas::-webkit-scrollbar{display:none}
+.abas button{flex:0 0 auto;background:transparent;border:0;border-radius:999px;
+  padding:9px 16px;color:var(--suave);font-weight:600;white-space:nowrap}
+.abas button.ativa{background:var(--azul);color:#fff;box-shadow:0 4px 12px rgba(10,92,184,.35)}
+.abas-lista{background:var(--card);border:1px solid var(--borda);border-radius:999px;padding:5px}
+.abas-lista .btn{border:0}
+.abas-lista .btn.sec{background:transparent;color:var(--suave)}
+/* quadrantes: brancos, bem arredondados; principal colorido (sobrou/total) */
+.resumo{background:var(--card);border-radius:22px;padding:18px;
+  box-shadow:0 4px 18px rgba(60,50,20,.06)}
+.resumo:nth-child(4n+1),.resumo:nth-child(4n+2),
+.resumo:nth-child(4n+3),.resumo:nth-child(4n+4){background:var(--card)}
+.resumo .valor{font-size:1.6rem;font-weight:800}
+.resumo.principal{background:linear-gradient(135deg,#0a5cb8 0%,#0b7a8c 100%);
+  border-color:transparent;color:#fff;text-align:left;overflow:hidden}
+.resumo.principal .rotulo,.resumo.principal .valor,.resumo.principal .detalhe{text-align:left}
+.resumo.principal .rotulo{color:rgba(255,255,255,.85);justify-content:flex-start;min-height:0}
+.resumo.principal .valor{color:#fff!important;font-size:2.05rem}
+.resumo.principal .valor *{color:#fff!important}
+.resumo.principal .detalhe{color:rgba(255,255,255,.85)}
+.resumo.principal::after{color:rgba(255,255,255,.10)}
+.resumo.principal .mini-barra{background:rgba(255,255,255,.28)}
+@media (min-width:640px){.resumo.principal{grid-column:span 2}}
+.nivel-painel{color:var(--texto);font-weight:800}
+.secao-comp{color:var(--azul)}
+/* contas com bolinha colorida; cartao com cabeca colorida */
+.bolinha{width:12px;height:12px;border-radius:50%;flex:0 0 auto;margin-top:7px}
+.conta-linha{align-items:flex-start}
+.coluna-cartao{border-radius:22px;padding:0 0 8px;overflow:hidden;background:var(--card)}
+.coluna-cartao .item{padding:16px}
+.cartao-cabeca{color:#fff;border-top:0}
+.cartao-cabeca .nome{font-size:1.15rem;font-weight:800}
+.cartao-cabeca small{color:rgba(255,255,255,.88)}
+.cartao-cabeca .chip{background:rgba(255,255,255,.24);color:#fff}
+.cartao-cabeca .saldo{color:#fff;font-size:1.25rem}
+.cartao-cabeca .editar{background:#fff;color:var(--texto)}
+.faturas-cartao{padding:2px 14px 6px}
+.pizza-cartao,.modulo-card{border-radius:24px;background:var(--card)}
+.modulo-card{background:linear-gradient(150deg,var(--card),#eef4ea)}
+/* campos e dialogos no mesmo estilo */
+.filtros input,.filtros select{padding:10px 12px;border:1px solid var(--borda);
+  border-radius:14px;font-size:1rem;background:var(--card);color:var(--texto);min-height:44px}
+.campo-lista input,.campo-lista select,.campo-lista textarea,
+.perm-campo select,dialog input,dialog select{border-radius:14px;background:#fffdf8}
+dialog{border-radius:24px}
+.item.clicavel:hover,.item.clicavel:focus-visible,
+.fatura-linha.clicavel:hover,.fatura-linha.clicavel:focus-visible{background:#f3efe3}
+#lista-lancamentos .lanc-linha:nth-child(even),
+#lista-compromissos .lanc-linha:nth-child(even){background:#faf7ef}
+.lista-total-fixo{background:#1f2430;border-radius:20px}
+/* botao + flutuante (novo gasto), sem cobrir o fim da pagina */
+#modulo-financas{padding-bottom:92px}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:45;
+  width:60px;height:60px;border:0;border-radius:50%;background:var(--azul);color:#fff;
+  font-size:2rem;line-height:1;cursor:pointer;box-shadow:0 10px 26px rgba(10,92,184,.45)}
+.fab:hover{filter:brightness(1.1)}
+@media (max-width:520px){
+  .topo{padding:16px 12px 2px}
+  .topo h1{font-size:1.28rem}
+  .conta{font-size:.85rem}
+  .card{padding:16px;border-radius:20px}
+  .resumo.principal .valor{font-size:1.8rem}
+  .fab{width:56px;height:56px;right:14px}
+}
+/* tema escuro (lua) */
+body.tema-escuro{--fundo:#14161a;--card:#1e2126;--texto:#f2efe6;--suave:#a8a294;
+  --borda:#343842;--verde-claro:#173d30;background:var(--fundo);color:var(--texto)}
+body.tema-escuro .card,body.tema-escuro .resumo,body.tema-escuro .abas,
+body.tema-escuro .abas-lista,body.tema-escuro .pizza-cartao,body.tema-escuro .coluna-cartao,
+body.tema-escuro dialog,body.tema-escuro .icone-topo,body.tema-escuro .conta span,
+body.tema-escuro .btn.sec,body.tema-escuro .btn.perigo{background:var(--card);color:var(--texto)}
+body.tema-escuro .resumo:nth-child(4n+1),body.tema-escuro .resumo:nth-child(4n+2),
+body.tema-escuro .resumo:nth-child(4n+3),body.tema-escuro .resumo:nth-child(4n+4){background:var(--card)}
+body.tema-escuro .resumo.principal{background:linear-gradient(135deg,#0a5cb8 0%,#0b7a8c 100%)}
+body.tema-escuro .modulo-card{background:linear-gradient(150deg,#1e2126,#1a2a22);color:var(--texto)}
+body.tema-escuro .campo-lista input,body.tema-escuro .campo-lista select,
+body.tema-escuro .campo-lista textarea,body.tema-escuro .perm-campo select,
+body.tema-escuro dialog input,body.tema-escuro dialog select,
+body.tema-escuro .filtros input,body.tema-escuro .filtros select{
+  background:#262a31;color:var(--texto);border-color:var(--borda)}
+body.tema-escuro .dlg-cabeca{background:var(--card)}
+body.tema-escuro .nota-previa,body.tema-escuro .pagamento-nota{background:#22262d}
+body.tema-escuro .item.clicavel:hover,body.tema-escuro .fatura-linha.clicavel:hover{background:#262a31}
+body.tema-escuro #lista-lancamentos .lanc-linha:nth-child(even),
+body.tema-escuro #lista-compromissos .lanc-linha:nth-child(even){background:#22262d}
+body.tema-escuro .lista-total-fixo{background:#262a31}
+body.tema-escuro .resumo::after{color:rgba(255,255,255,.06)}
+body.tema-escuro .resumo.principal::after{color:rgba(255,255,255,.10)}
+body.tema-escuro .mini-barra{background:#343842}
+body.tema-escuro .resumo.principal .mini-barra{background:rgba(255,255,255,.28)}
+.conta-linha>div:nth-child(2){flex:1 1 200px;min-width:160px}
